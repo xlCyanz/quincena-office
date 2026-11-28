@@ -41,7 +41,7 @@ static func is_unlocked_by_offer(type_id: String) -> bool:
 	return bool(get_type(type_id).get("unlocked_by_offer", false))
 
 
-## Indica si una habitación de este tipo no se puede quitar ni deshacer.
+## Indica si una habitación de este tipo es obligatoria: se puede quitar, pero no se sale de Construir sin ella funcionando.
 static func is_locked(type_id: String) -> bool:
 	return bool(get_type(type_id).get("locked", false))
 

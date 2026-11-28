@@ -8,7 +8,13 @@ lo general (motor, convenciones, reglas de arquitectura) en `CLAUDE.md`.
 - Las paredes van en los bordes de las casillas, no ocupan casilla. Un borde es `Vector3i(x, y, eje)` (ver `GridEdge`);
   los caminos usan `AStarGrid2D` a doble resolución para que las paredes de borde bloqueen el paso.
 - Una habitación es `{type, cells}` y ocupa siempre un espacio entero (zona cerrada por paredes y puertas, con puerta);
-  `RoomRules` detecta los espacios y reubica las habitaciones al cambiar paredes.
+  `RoomRules` detecta los espacios y reubica las habitaciones al cambiar paredes. Un espacio nuevo que toca dos o más habitaciones
+  las deshace a todas (`reconcile`, `merged`; no se fusionan); una que crece hacia un espacio sin habitación lo toma. La Oficina
+  Ejecutiva (`locked`: obligatoria) se puede deshacer al construir o comprar terreno, quitar a mano o cambiar de tipo, con
+  `Builder.RELOCK_MESSAGE` en el aviso; vender terreno sigue sin poder deshacer ninguna. Sin ella marcada y funcionando,
+  `BuildPanel.set_build_mode(false)` (botón Salir y Escape) no sale (`can_exit_build_mode`, `get_exit_problem`:
+  `NEED_EXECUTIVE_OFFICE_TEXT` o `EXECUTIVE_OFFICE_BROKEN_TEXT` con lo que le falta). Marcarla de nuevo donde no está la silla del CEO es mudarla (`_ceo_seat_outside` →
+  `quote_move_ceo_office`, pide una silla libre frente a un escritorio). Prueba `test_room_merge`.
 - Las paredes y puertas del contorno del local no se compran ni se venden; los pisos no se quitan, solo se cambian por otro.
 - El local es un conjunto de casillas (`Lot`, `OfficeState.lot`; `lot_rect` es solo el rectángulo que lo encierra). Crece comprando
   terreno: el solar, menos el local inicial (`OfficeState.get_base_rect`), se parte en lotes rectangulares de tamaños variados
@@ -34,8 +40,9 @@ lo general (motor, convenciones, reglas de arquitectura) en `CLAUDE.md`.
   terreno van en bloques de 2×2 m que empiezan en coordenadas pares; muebles y personajes siguen en casillas de 1 m. El modelo no cambia
   (bordes de 1 m y casillas, guardado, habitaciones, caminos): un tramo de bloque son 2 bordes en línea (`block_segment`) y una línea de
   bloque es la de un borde con x impar (eje x) o y impar (eje y) (`is_block_edge`). Construir usa `BuildController._build_edge`
-  (`nearest_block_edge`) para pared, puerta y ventana; la pared avanza de a tramo (`_edge_line`) y el piso se agranda a bloques enteros
-  (`snap_rect_to_blocks`); Vender sigue en 1 m (`GridEdge.nearest`). `Builder.quote` rechaza con `OFF_BLOCK_MESSAGE` poner una pieza fuera
+  (`nearest_block_edge`) para pared y ventana; la puerta y la de vidrio de una hoja van en cualquier borde de 1 m bajo el ratón (`_piece_edge(…, true)`, `ConstructionCatalog.is_free_door`, que `_breaks_blocks` deja pasar); la pared va de a 1 m sobre la línea (`_edge_line`), igual que Vender, y el piso se agranda a bloques enteros
+  (`snap_rect_to_blocks`); Vender sigue en 1 m (`GridEdge.nearest`). Puerta, ventana y puerta de vidrio toman la pared que ya está bajo
+  el ratón, también una vieja fuera de bloque (`_piece_edge`), y la cotización deja cambiar esa pieza (`_replaces_old_wall`). `Builder.quote` rechaza con `OFF_BLOCK_MESSAGE` poner una pieza fuera
   de línea de bloque (salvo el contorno) o un piso que no cubre bloques enteros del local (`_breaks_blocks`); quitar siempre se puede, así
   las partidas viejas cargan como están y venden sus paredes de 1 m. El solar queda alineado (`site_around`), los lotes se cortan en
   bloques (`LandPlots.partition_blocks`, `land.plot_sides_blocks` [2, 3] = 4–6 m) y la puerta doble usa el otro borde de su tramo
@@ -515,14 +522,15 @@ lo general (motor, convenciones, reglas de arquitectura) en `CLAUDE.md`.
 - Escena inicial: `scenes/main_menu.tscn`; la partida es `scenes/main.tscn`.
   La interfaz superpuesta es `Hud` (dinero y reloj) más `BuildPanel` (botón Construir y herramientas).
   La Tienda se abre desde la barra del mapa (botón Tienda junto a Construir, icono `ui_shop`; `get_shop_button`, `set_shop_open`,
-  `is_shop_open`, `get_shop`): `ShopScreen` a pantalla completa, sin pausar; con ella abierta el tutorial va bajo su barra
+  `is_shop_open`, `get_shop`) o desde la bandeja de Construir (`get_tray_shop_button`, así se compra lo que le falta a una habitación
+  sin salir; la bandeja se oculta mientras está abierta). Los dos llevan a `ShopScreen` a pantalla completa, sin pausar; con ella abierta el tutorial va bajo su barra
   (`get_top_bar_rect`). Construir es una bandeja abajo. Arriba: las secciones (`BuildPanel.SECTION_*`: Inventario, Estructura, Habitaciones y Terreno) y, fijos a la derecha,
-  Paredes, «?» y Salir; la fila se desplaza si no cabe. Abajo, el estado y Mover, Girar, Mejorar, Guardar y Vender. Solo se ve la sección
+  Tienda, Paredes, «?» y Salir; la fila se desplaza si no cabe. Abajo, el estado y Mover, Girar, Mejorar, Guardar y Vender. Solo se ve la sección
   abierta (`set_section`, `get_section_of`); Inventario muestra una tarjeta por mueble guardado con su miniatura
   (`SpriteLibrary.get_furniture_icon`) y «×N», o un aviso de que está vacío; Terreno muestra solo su fila (la herramienta va en un botón
   oculto). La Tienda filtra por `category` de `data/furniture.json` (`set_category`, `FurnitureCatalog.get_category`) y su detalle elige
-  cantidad y compra; Esc o «Volver al mapa» la cierran. `select_tool` abre la sección; `get_button_toward(tool)` es el botón a pulsar para
-  llegar (sin inventario de ese mueble, Salir y luego la Tienda; con inventario fuera de Construir, Construir; lo resalta el tutorial
+  cantidad y compra; Esc o «Volver» la cierran. `select_tool` abre la sección; `get_button_toward(tool)` es el botón a pulsar para
+  llegar (sin inventario de ese mueble, la Tienda, en Construir la de la bandeja; con inventario fuera de Construir, Construir; lo resalta el tutorial
   con `tool:`). Prueba `test_build_sections`.
   Todo movimiento de dinero pasa por `Economy` con un concepto (queda en `Economy.movements`, los últimos 200, y en
   `Economy.month_totals`, totales por concepto del mes actual y el anterior). Menú Banco (`BankPanel`): saldo, resumen del

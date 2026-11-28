@@ -100,7 +100,9 @@ func _check_rules() -> void:
 	var on := Vector3i(3, 5, X)
 	var refused: Dictionary = _builder.quote(_wall(off))
 	_expect(not refused["ok"] and refused["message"] == Builder.OFF_BLOCK_MESSAGE, "pared fuera de bloque no: %s" % refused["message"])
-	_expect(not _builder.quote(_wall(off, ConstructionCatalog.DOOR))["ok"], "puerta fuera de bloque tampoco")
+	_expect(not _builder.quote(_wall(off, ConstructionCatalog.WINDOW))["ok"], "ventana fuera de bloque tampoco")
+	for kind: String in [ConstructionCatalog.DOOR, ConstructionCatalog.GLASS_DOOR]:
+		_expect(_builder.quote(_wall(off, kind))["ok"], "%s sí va en cualquier borde de 1 m" % kind)
 	_expect(_builder.quote(_wall(on))["ok"], "en una línea de bloque sí")
 	var one: Array[Vector2i] = [Vector2i(4, 5)]
 	_expect(_builder.quote(_floor(one, "wood"))["message"] == Builder.OFF_BLOCK_MESSAGE, "el piso de una casilla suelta no")
@@ -146,6 +148,9 @@ func _check_old_save() -> void:
 	(state["edges"] as Array).append(GridEdge.to_data(off) + [ConstructionCatalog.WALL])
 	OfficeState.import_state(state)
 	_expect(OfficeState.get_edge(off) == ConstructionCatalog.WALL, "una partida vieja con pared en 1 m carga")
+	for kind: String in [ConstructionCatalog.DOOR, ConstructionCatalog.GLASS_DOOR]:
+		_expect(_builder.quote(_wall(off, kind))["ok"], "su pared vieja se cambia por %s" % kind)
+	_expect(not _builder.quote(_wall(Vector3i(4, 5, X), ConstructionCatalog.WINDOW))["ok"], "pero una ventana suelta fuera de bloque no")
 	_expect(_builder.apply(_wall(off, ""))["ok"] and OfficeState.get_edge(off).is_empty(), "y la pared se vende")
 
 
@@ -161,14 +166,27 @@ func _check_tools() -> void:
 	var edges: Array[Vector3i] = []
 	for change: Dictionary in changes:
 		edges.append(change["edge"])
-	var on_blocks: bool = not edges.is_empty() and edges.size() % 2 == 0
+	var on_blocks: bool = edges.size() == 4
 	for edge: Vector3i in edges:
 		on_blocks = on_blocks and BuildGrid.is_block_edge(edge)
-	_expect(on_blocks,
-		"arrastrar pared pone tramos de 2 m en línea de bloque: %s" % [edges])
-	controller.set("tool", "door")
+	_expect(on_blocks, "arrastrar pared pone tramos de 1 m en línea de bloque: %s" % [edges])
+	changes = controller.call("_structure_changes", Vector2(3.4, 4.2), Vector2(3.4, 4.2))
+	_expect(changes.size() == 1 and BuildGrid.is_block_edge(changes[0]["edge"]), "un clic pone 1 m de pared: %s" % [changes])
+	controller.set("tool", "window")
 	changes = controller.call("_structure_changes", Vector2(4.4, 4.6), Vector2(4.4, 4.6))
-	_expect(changes.size() == 1 and BuildGrid.is_block_edge(changes[0]["edge"]), "la puerta va en una línea de bloque: %s" % [changes])
+	_expect(changes.size() == 1 and BuildGrid.is_block_edge(changes[0]["edge"]), "la ventana va en una línea de bloque: %s" % [changes])
+	for tool: String in ["door", "glass_door"]:
+		controller.set("tool", tool)
+		changes = controller.call("_structure_changes", Vector2(4.4, 4.6), Vector2(4.4, 4.6))
+		_expect(changes.size() == 1 and changes[0]["edge"] == GridEdge.nearest(Vector2(4.4, 4.6))
+			and not BuildGrid.is_block_edge(changes[0]["edge"]), "%s va en el borde de 1 m bajo el ratón: %s" % [tool, changes])
+	var old_wall := Vector3i(4, 5, X)
+	OfficeState.edges[old_wall] = ConstructionCatalog.WALL
+	for tool: String in ["door", "glass_door", "window"]:
+		controller.set("tool", tool)
+		changes = controller.call("_structure_changes", Vector2(4.55, 5.1), Vector2(4.55, 5.1))
+		_expect(changes.size() == 1 and changes[0]["edge"] == old_wall, "%s toma la pared vieja bajo el ratón: %s" % [tool, changes])
+	OfficeState.edges.erase(old_wall)
 	controller.set("tool", "wood")
 	changes = controller.call("_structure_changes", Vector2(4.2, 4.8), Vector2(4.2, 4.8))
 	var cells: Array[Vector2i] = []

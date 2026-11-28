@@ -277,10 +277,6 @@ func quote_land_cells(cells: Array[Vector2i]) -> Dictionary:
 	var spaces: Array[Dictionary] = RoomRules.find_spaces(new_lot, new_edges)
 	var rooms: Array[Dictionary] = RoomRules.reconcile(OfficeState.rooms, spaces, entrance, OfficeState.furniture)
 	var lost: Array[String] = _lost_rooms(rooms)
-	for type_id: String in lost:
-		if RoomCatalog.is_locked(type_id):
-			result["message"] = "Así se perdería la %s: elige otro lugar." % RoomCatalog.get_display_name(type_id)
-			return result
 	var floor_type: String = String(ConstructionCatalog.get_land().get("floor", ConstructionCatalog.BARE_FLOOR))
 	var message: String = "Terreno de %d m² por %s (%s + %s %s) · mantenimiento +%s al mes." % [new_cells.size(),
 		MoneyFormat.format(cost), MoneyFormat.format(land_cost), ConstructionCatalog.get_display_name(floor_type).to_lower(),
@@ -297,6 +293,9 @@ func quote_land_cells(cells: Array[Vector2i]) -> Dictionary:
 		for type_id: String in lost:
 			names.append(RoomCatalog.get_display_name(type_id))
 		message += " Se deshace: %s." % ", ".join(names)
+		for type_id: String in lost:
+			if RoomCatalog.is_locked(type_id):
+				message += " " + RELOCK_MESSAGE % RoomCatalog.get_display_name(type_id) + "."
 	result["ok"] = true
 	result["message"] = message
 	result["rooms"] = rooms

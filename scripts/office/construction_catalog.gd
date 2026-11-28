@@ -47,6 +47,12 @@ static func is_door(kind: String) -> bool:
 	return kind == DOOR or kind == GLASS_DOOR or kind == GLASS_DOOR_DOUBLE
 
 
+## Indica si una puerta se pone en cualquier borde de 1 m, fuera de las líneas de bloque (la normal y la de vidrio
+## de una hoja; la doble va fija en la entrada).
+static func is_free_door(kind: String) -> bool:
+	return kind == DOOR or kind == GLASS_DOOR
+
+
 ## Indica si una pieza es de vidrio (suma ambiente): la de una hoja va en cualquier borde y la doble en la entrada.
 static func is_glass_door(kind: String) -> bool:
 	return kind == GLASS_DOOR or kind == GLASS_DOOR_DOUBLE

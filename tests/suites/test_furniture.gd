@@ -301,8 +301,8 @@ func _check_in_game_with_mouse() -> void:
 	var at_cell: Callable = func(cell: Vector2i) -> Vector2:
 		return grid.get_canvas_transform() * grid.cell_to_world(cell)
 	# Elige la herramienta con clics siguiendo get_button_toward. Un mueble que no está en el inventario se
-	# compra antes: Salir, Tienda, su tarjeta, Comprar y Volver al mapa (el precio se cobra ahí; colocarlo es
-	# gratis); después Construir, Inventario y su tarjeta.
+	# compra antes: Tienda (la de la bandeja), su tarjeta, Comprar y Volver (el precio se cobra ahí; colocarlo es
+	# gratis); después Inventario y su tarjeta.
 	var press: Callable = func(tool: String) -> void:
 		var shop: ShopScreen = panel.get_shop()
 		for i: int in range(10):

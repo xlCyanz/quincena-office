@@ -31,8 +31,8 @@ func _ready() -> void:
 		"empieza en Inventario, vacío y sin herramienta: %s" % build.get_selected_tool())
 	_expect(build.get_tool_button("simple_desk") == null and _visible(build, BuildController.TOOL_STORE)
 		and _visible(build, BuildController.TOOL_SELL), "inventario vacío: sin tarjetas; Guardar y Vender siempre a la vista")
-	_expect(build.get_button_toward("simple_desk") == build.get_exit_button() and not build.get_shop_button().is_visible_in_tree(),
-		"sin escritorios, el camino es salir: la Tienda está en la barra del mapa")
+	_expect(build.get_button_toward("simple_desk") == build.get_tray_shop_button() and build.get_tray_shop_button().is_visible_in_tree(),
+		"sin escritorios, el camino es la Tienda de la bandeja")
 	var panel: PanelContainer = build.get("_panel")
 	var view_height: float = panel.get_viewport_rect().size.y
 
@@ -65,7 +65,7 @@ func _ready() -> void:
 	_expect(build.get_button_toward("aquarium") == build.get_shop().get_card("aquarium"), "en la Tienda, el camino es la tarjeta")
 	build.get_shop().get_back_button().pressed.emit()
 	await get_tree().process_frame
-	_expect(not build.is_shop_open() and panel.is_visible_in_tree(), "Volver al mapa regresa a la bandeja")
+	_expect(not build.is_shop_open() and panel.is_visible_in_tree(), "Volver regresa a la bandeja")
 
 	build.get_section_button(BuildPanel.SECTION_LAND).pressed.emit()
 	await get_tree().process_frame

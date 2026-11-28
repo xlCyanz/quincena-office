@@ -2,7 +2,8 @@
 # Un cambio es {"edge", "kind"} (kind "" vende) o {"cell", "kind"} para pisos; un grupo se cobra
 # entero o nada. El contorno no se compra ni vende y los pisos solo se cambian. Los muebles tienen
 # sus funciones con su quote_; no pueden tapar la entrada, a un personaje ni el acceso a nada.
-# Las habitaciones se marcan gratis; un cambio de paredes que desharía una bloqueada no se permite.
+# Las habitaciones se marcan gratis; todas se pueden quitar o deshacer, también la Oficina Ejecutiva, pero no se
+# sale de Construir hasta que esté marcada y funcionando (BuildPanel.can_exit_build_mode).
 class_name Builder
 extends "res://scripts/office/builder_land.gd"
 
@@ -26,17 +27,25 @@ func quote_mark_room(type_id: String, cell: Vector2i) -> Dictionary:
 	if type_id == OfficeState.EXECUTIVE_OFFICE and not OfficeState.find_room(type_id).is_empty():
 		# Ya hay Oficina Ejecutiva: marcarla aquí es mudarla (pide confirmar).
 		return quote_move_ceo_office(cell)
+	if type_id == OfficeState.EXECUTIVE_OFFICE and _ceo_seat_outside(space["cells"]):
+		# Se deshizo y se marca donde no está la silla del CEO: es como mudarla (pide una silla libre).
+		return quote_move_ceo_office(cell)
 	var problem: String = RoomRules.mark_problem(type_id, space, OfficeState.rooms, OfficeState.entrance)
 	if not problem.is_empty():
 		return _fail(0, problem)
 	var cells: Array[Vector2i] = space["cells"]
 	var room: Dictionary = {"type": type_id, "cells": cells.duplicate()}
 	var rooms: Array[Dictionary] = []
+	var replaced: String = ""
 	for other: Dictionary in OfficeState.rooms:
 		if not RoomRules.shares_cells(other["cells"], cells):
 			rooms.append(other)
+		elif RoomCatalog.is_locked(other["type"]):
+			replaced = other["type"]
 	rooms.append(room)
 	var message: String = "Marcar como %s (%d m²)" % [type_name, cells.size()]
+	if not replaced.is_empty():
+		message += ". " + RELOCK_MESSAGE % RoomCatalog.get_display_name(replaced)
 	var problems: Array[String] = RoomRules.function_problems(room, OfficeState.furniture)
 	if not problems.is_empty():
 		message += ". No funcionará: %s" % ", ".join(problems)
@@ -87,6 +96,8 @@ func quote_move_ceo_office(cell: Vector2i) -> Dictionary:
 	rooms.append(moved)
 	# Corto: una línea del modo construcción. Lo que falte se dice al mudarla.
 	var message: String = "¿Mudar la %s aquí? El CEO pasa a esta silla; la de antes queda sin marcar." % type_name
+	if old_room.is_empty():
+		message = "¿Marcar la %s aquí? El CEO pasa a esta silla." % type_name
 	var problems: Array[String] = RoomRules.function_problems(moved, furniture)
 	return {"ok": true, "cost": 0, "confirm": true, "message": message, "rooms": rooms, "furniture": furniture,
 		"seat": OfficeState.furniture[seat]["cell"], "problems": problems}
@@ -94,6 +105,7 @@ func quote_move_ceo_office(cell: Vector2i) -> Dictionary:
 
 ## Muda la Oficina Ejecutiva si quote_move_ceo_office lo permite (ya confirmado).
 func move_ceo_office(cell: Vector2i) -> Dictionary:
+	var moved_from: Dictionary = OfficeState.find_room(OfficeState.EXECUTIVE_OFFICE)
 	var result: Dictionary = quote_move_ceo_office(cell)
 	if not result["ok"] or not result.has("rooms"):
 		return result
@@ -104,12 +116,19 @@ func move_ceo_office(cell: Vector2i) -> Dictionary:
 	result.erase("furniture")
 	result.erase("rooms")
 	result.erase("confirm")
-	result["message"] = "La %s se mudó." % RoomCatalog.get_display_name(OfficeState.EXECUTIVE_OFFICE)
+	result["message"] = "La %s %s." % [RoomCatalog.get_display_name(OfficeState.EXECUTIVE_OFFICE),
+		"quedó marcada" if moved_from.is_empty() else "se mudó"]
 	var problems: Array = result.get("problems", [])
 	if not problems.is_empty():
 		result["message"] += " Aún no funciona: %s." % ", ".join(problems)
 	EventBus.office_changed.emit()
 	return result
+
+
+# Si el CEO tiene silla y no está en cells.
+func _ceo_seat_outside(cells: Array[Vector2i]) -> bool:
+	var seat: Dictionary = OfficeState.find_furniture_assigned_to("ceo")
+	return not seat.is_empty() and not cells.has(seat["cell"])
 
 
 # Índice de una silla sin dueño en cells con el frente de un escritorio o mostrador de cells delante; -1 si no.
@@ -135,12 +154,12 @@ func quote_unmark_room(cell: Vector2i) -> Dictionary:
 	if index < 0:
 		return _fail(0, "Ahí no hay ninguna habitación.")
 	var type_id: String = OfficeState.rooms[index]["type"]
-	if RoomCatalog.is_locked(type_id):
-		return _fail(0, "La %s no se puede quitar." % RoomCatalog.get_display_name(type_id))
 	var rooms: Array[Dictionary] = OfficeState.rooms.duplicate()
 	rooms.remove_at(index)
-	return {"ok": true, "cost": 0, "rooms": rooms,
-		"message": "Quitar la habitación %s." % RoomCatalog.get_display_name(type_id)}
+	var message: String = "Quitar la habitación %s." % RoomCatalog.get_display_name(type_id)
+	if RoomCatalog.is_locked(type_id):
+		message += " " + RELOCK_MESSAGE % RoomCatalog.get_display_name(type_id) + "."
+	return {"ok": true, "cost": 0, "rooms": rooms, "message": message}
 
 
 func unmark_room(cell: Vector2i) -> Dictionary:

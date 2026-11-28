@@ -1,4 +1,4 @@
-# Puerta de vidrio de una hoja: se compra en cualquier borde de adentro (en líneas de bloque) como una puerta,
+# Puerta de vidrio de una hoja: se compra en cualquier borde de 1 m de adentro como una puerta,
 # $900 y se vende a la mitad, +6 de ambiente a las habitaciones de sus dos lados, abre con sus cuadros y tiene
 # botón en Construir; la doble sigue fija en la entrada y no se compra.
 # Parte de test_all; sola: Godot --headless --path . res://tests/test_all.tscn -- --only=glass_door_single
@@ -66,8 +66,8 @@ func _check_buy_and_sell() -> void:
 	finder.build(OfficeState.lot, OfficeState.get_blocking_cells(), OfficeState.edges)
 	_expect(finder.can_cross(Vector2i(1, 3), Vector2i(1, 4)), "se pasa por ella")
 	var off_block := Vector3i(0, 3, GridEdge.AXIS_X)
-	_expect(not _builder.quote(_changes(Vector3i(2, 4, GridEdge.AXIS_Y), GLASS))["ok"], "fuera de línea de bloque no")
-	_expect(not _builder.quote(_changes(off_block, GLASS))["ok"], "en un borde sin pared ni bloque no")
+	_expect(_builder.quote(_changes(Vector3i(2, 4, GridEdge.AXIS_Y), GLASS))["ok"], "fuera de línea de bloque también")
+	_expect(_builder.quote(_changes(off_block, GLASS))["ok"], "y en un borde sin pared")
 	var outline: Vector3i = Vector3i.ZERO
 	for edge: Vector3i in GridEdge.get_lot_outline(OfficeState.lot):
 		if OfficeState.get_edge(edge) == ConstructionCatalog.WALL and BuildGrid.is_block_edge(edge):

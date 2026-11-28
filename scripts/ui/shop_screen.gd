@@ -178,7 +178,7 @@ func _build_top_bar() -> Control:
 	row.add_theme_constant_override("separation", 12)
 	bar.add_child(row)
 	_back_button = Button.new()
-	_back_button.text = "Volver al mapa"
+	_back_button.text = "Volver"
 	_back_button.pressed.connect(func() -> void: set_open(false))
 	row.add_child(_back_button)
 	var title := Label.new()

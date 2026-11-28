@@ -80,23 +80,30 @@ static func mark_problem(type_id: String, space: Dictionary, rooms: Array[Dictio
 		if not shares_cells(room["cells"], cells):
 			if RoomCatalog.is_unique(type_id) and room["type"] == type_id:
 				return "Solo puede haber una %s." % type_name
-			continue
-		if room["type"] != type_id and RoomCatalog.is_locked(room["type"]):
-			return "La %s no se puede quitar." % RoomCatalog.get_display_name(room["type"])
 	return ""
 
 
 ## Habitaciones tras cambiar paredes: cada una pasa al espacio en común con más de sus muebles
 ## obligatorios (a igualdad, más casillas en común). Las locked eligen primero; sin espacio se pierden.
+## Un espacio que junta dos o más habitaciones las deshace a todas (no se fusionan).
 static func reconcile(rooms: Array[Dictionary], spaces: Array[Dictionary], entrance: Vector2i,
 		furniture: Array[Dictionary]) -> Array[Dictionary]:
+	var merged: Dictionary[int, bool] = {}
+	for space: Dictionary in spaces:
+		var touching: Array[int] = []
+		for room_index: int in range(rooms.size()):
+			if _count_shared(rooms[room_index]["cells"], space["cells"]) > 0:
+				touching.append(room_index)
+		if touching.size() >= 2:
+			for room_index: int in touching:
+				merged[room_index] = true
 	var ordered: Array[Dictionary] = []
-	for room: Dictionary in rooms:
-		if RoomCatalog.is_locked(room["type"]):
-			ordered.append(room)
-	for room: Dictionary in rooms:
-		if not RoomCatalog.is_locked(room["type"]):
-			ordered.append(room)
+	for room_index: int in range(rooms.size()):
+		if not merged.has(room_index) and RoomCatalog.is_locked(rooms[room_index]["type"]):
+			ordered.append(rooms[room_index])
+	for room_index: int in range(rooms.size()):
+		if not merged.has(room_index) and not RoomCatalog.is_locked(rooms[room_index]["type"]):
+			ordered.append(rooms[room_index])
 	var result: Array[Dictionary] = []
 	var claimed: Dictionary[int, bool] = {}
 	for room: Dictionary in ordered:

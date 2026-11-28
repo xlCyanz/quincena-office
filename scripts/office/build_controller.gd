@@ -597,11 +597,11 @@ func _structure_changes(start: Vector2, end: Vector2) -> Array[Dictionary]:
 			for edge: Vector3i in _edge_line(_build_edge(start), end):
 				changes.append({"edge": edge, "kind": ConstructionCatalog.WALL})
 		TOOL_DOOR:
-			changes.append({"edge": _build_edge(end), "kind": ConstructionCatalog.DOOR})
+			changes.append({"edge": _piece_edge(end, true), "kind": ConstructionCatalog.DOOR})
 		TOOL_WINDOW:
-			changes.append({"edge": _build_edge(end), "kind": ConstructionCatalog.WINDOW})
+			changes.append({"edge": _piece_edge(end), "kind": ConstructionCatalog.WINDOW})
 		TOOL_GLASS_DOOR:
-			changes.append({"edge": _build_edge(end), "kind": ConstructionCatalog.GLASS_DOOR})
+			changes.append({"edge": _piece_edge(end, true), "kind": ConstructionCatalog.GLASS_DOOR})
 		TOOL_SELL:
 			var edge: Vector3i = GridEdge.nearest(end)
 			if not OfficeState.get_edge(edge).is_empty() and GridEdge.distance_to(edge, end) <= SELL_EDGE_DISTANCE:
@@ -630,19 +630,17 @@ func _build_edge(grid_position: Vector2) -> Vector3i:
 	return GridEdge.nearest(grid_position)
 
 
-# Bordes de la línea de start, de start hasta la altura de end; con bloques, por tramos enteros.
+# Borde para una puerta o ventana: la pared que ya está bajo el ratón (también una vieja fuera de bloque); si no hay,
+# el borde de 1 m más cercano para una puerta (free) o el de construcción para una ventana.
+func _piece_edge(grid_position: Vector2, free: bool = false) -> Vector3i:
+	var edge: Vector3i = GridEdge.nearest(grid_position)
+	if not OfficeState.get_edge(edge).is_empty() and GridEdge.distance_to(edge, grid_position) <= SELL_EDGE_DISTANCE * 2.0:
+		return edge
+	return edge if free else _build_edge(grid_position)
+
+
+# Bordes de 1 m de la línea de start, de start hasta la altura de end (con bloques, start ya está en una línea de bloque).
 func _edge_line(start: Vector3i, end: Vector2) -> Array[Vector3i]:
-	var edges: Array[Vector3i] = []
-	if OfficeState.build_blocks_enabled:
-		for edge: Vector3i in _edge_line_cells(start, end):
-			for part: Vector3i in BuildGrid.block_segment(edge):
-				if not edges.has(part):
-					edges.append(part)
-		return edges
-	return _edge_line_cells(start, end)
-
-
-func _edge_line_cells(start: Vector3i, end: Vector2) -> Array[Vector3i]:
 	var edges: Array[Vector3i] = []
 	if start.z == GridEdge.AXIS_X:
 		var last: int = roundi(end.y)

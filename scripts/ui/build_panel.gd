@@ -1,7 +1,8 @@
 # Panel del modo construcción: abajo al centro la barra de menús (Construir, Tienda y los botones que añaden
 # otros paneles) o, en construcción, la bandeja: las secciones (Inventario, Estructura, Habitaciones, Terreno),
 # el contenido de la sección abierta, el estado, las herramientas para lo ya puesto y «Salir». La Tienda
-# (ShopScreen) se abre desde el mapa a pantalla completa; lo comprado aparece en Inventario y de ahí se coloca.
+# (ShopScreen) se abre a pantalla completa desde el mapa o desde la bandeja; lo comprado aparece en Inventario y de
+# ahí se coloca.
 class_name BuildPanel
 extends CanvasLayer
 
@@ -33,7 +34,10 @@ const EDIT_TOOLS: Array[Array] = [
 const MARGIN_BOTTOM: float = 16.0
 const INVENTORY_CARD_SIZE := Vector2(128.0, 156.0)
 const INVENTORY_IMAGE_HEIGHT: float = 96.0
-const EMPTY_INVENTORY_TEXT: String = "Tu inventario está vacío: sal de Construir y compra muebles en la Tienda."
+## Sin Oficina Ejecutiva marcada y funcionando no se sale de Construir.
+const NEED_EXECUTIVE_OFFICE_TEXT: String = "Marca una Oficina Ejecutiva antes de salir de Construir: el CEO necesita su oficina."
+const EXECUTIVE_OFFICE_BROKEN_TEXT: String = "La Oficina Ejecutiva no funciona (%s): arréglala antes de salir de Construir."
+const EMPTY_INVENTORY_TEXT: String = "Tu inventario está vacío: compra muebles en la Tienda."
 
 var _help_button: Button
 var _walls_button: Button
@@ -41,6 +45,7 @@ var _menu_bar: HFlowContainer
 var _open_button: Button
 var _panel: PanelContainer
 var _shop_button: Button
+var _tray_shop_button: Button
 var _shop: ShopScreen
 var _section: String = SECTION_FURNITURE
 var _section_buttons: Dictionary[String, Button] = {}
@@ -83,7 +88,7 @@ func _ready() -> void:
 	Hud.style_bar_button(_open_button, "build", true)
 	_open_button.pressed.connect(func() -> void: set_build_mode(true))
 	_menu_bar.add_child(_open_button)
-	# La Tienda se abre desde el mapa, a pantalla completa; lo comprado queda en el Inventario de Construir.
+	# La Tienda se abre a pantalla completa; lo comprado queda en el Inventario de Construir.
 	_shop_button = Button.new()
 	_shop_button.name = "ShopButton"
 	_shop_button.text = "Tienda"
@@ -167,8 +172,11 @@ func _ready() -> void:
 
 
 ## Entra o sale del modo construcción (al salir se cierra la Tienda). Al entrar, BuildController toma
-## la herramienta elegida.
-func set_build_mode(active: bool) -> void:
+## la herramienta elegida. No sale si no hay Oficina Ejecutiva (lo avisa); devuelve si quedó como se pidió.
+func set_build_mode(active: bool) -> bool:
+	if not active and _active and not can_exit_build_mode():
+		show_status(get_exit_problem())
+		return false
 	if not active:
 		_shop.set_open(false)
 	_active = active
@@ -180,6 +188,21 @@ func set_build_mode(active: bool) -> void:
 	build_mode_changed.emit(active)
 	if active:
 		tool_selected.emit(_selected)
+	return true
+
+
+## Si se puede salir de Construir: hace falta la Oficina Ejecutiva marcada y funcionando.
+func can_exit_build_mode() -> bool:
+	return get_exit_problem().is_empty()
+
+
+## Por qué no se puede salir de Construir, o "".
+func get_exit_problem() -> String:
+	var room: Dictionary = OfficeState.find_room(OfficeState.EXECUTIVE_OFFICE)
+	if room.is_empty():
+		return NEED_EXECUTIVE_OFFICE_TEXT
+	var problems: Array[String] = RoomRules.function_problems(room, OfficeState.furniture)
+	return "" if problems.is_empty() else EXECUTIVE_OFFICE_BROKEN_TEXT % ", ".join(problems)
 
 
 func is_build_mode() -> bool:
@@ -202,6 +225,11 @@ func get_shop() -> ShopScreen:
 ## Botón Tienda de la barra de menús.
 func get_shop_button() -> Button:
 	return _shop_button
+
+
+## Botón Tienda de la bandeja de Construir.
+func get_tray_shop_button() -> Button:
+	return _tray_shop_button
 
 
 ## Muestra el resultado de una compra en la Tienda.
@@ -265,9 +293,9 @@ func get_button_toward(tool: String) -> Button:
 	if furniture and _shop.is_open():
 		return _shop.get_card(tool)
 	if furniture:
-		# Sin inventario se compra en la Tienda, que está afuera de Construir.
+		# Sin inventario se compra en la Tienda (en Construir, con el botón de la bandeja).
 		if OfficeState.get_stock(tool) <= 0:
-			return _exit_button if _active else _shop_button
+			return _tray_shop_button if _active else _shop_button
 		if not _active:
 			return _open_button
 		return get_tool_button(tool) if _section == SECTION_FURNITURE else _section_buttons[SECTION_FURNITURE]
@@ -380,6 +408,15 @@ func _build_top_row() -> Control:
 	fixed.add_theme_constant_override("separation", 6)
 	bar.add_child(fixed)
 	fixed.add_child(VSeparator.new())
+	# La Tienda también desde la bandeja: sin ella no se podrían comprar los muebles que pide una habitación
+	# (la Oficina Ejecutiva, sin la que no se sale de Construir).
+	_tray_shop_button = Button.new()
+	_tray_shop_button.name = "TrayShopButton"
+	_tray_shop_button.text = "Tienda"
+	_tray_shop_button.icon = SpriteLibrary.get_ui_icon("shop")
+	_tray_shop_button.focus_mode = Control.FOCUS_NONE
+	_tray_shop_button.pressed.connect(func() -> void: set_shop_open(true))
+	fixed.add_child(_tray_shop_button)
 	# Paredes arriba / abajo: solo la vista (main decide; también con P).
 	_walls_button = Button.new()
 	_walls_button.name = "WallsButton"

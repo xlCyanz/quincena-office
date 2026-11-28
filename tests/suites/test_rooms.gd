@@ -65,7 +65,7 @@ func _check_catalog() -> void:
 	_expect(RoomCatalog.needs_exterior_wall("reception") and RoomCatalog.needs_entrance("reception"),
 		"la Recepción exige pared exterior y entrada")
 	_expect(RoomCatalog.is_locked("executive_office") and RoomCatalog.is_unique("executive_office"),
-		"la Oficina Ejecutiva es única y no se puede quitar")
+		"la Oficina Ejecutiva es única y obligatoria")
 	_expect(RoomCatalog.get_min_area("meeting_room") == 9 and RoomCatalog.get_min_area("bathroom") == 2,
 		"tamaños mínimos")
 
@@ -143,9 +143,15 @@ func _check_mark_and_rules() -> void:
 		and RoomRules.room_index_at(OfficeState.rooms, Vector2i(3, 3)) == OfficeState.rooms.size() - 1
 		and OfficeState.rooms.size() == 3, "cambiar de tipo: %s" % [OfficeState.rooms])
 
-	# La Oficina Ejecutiva no se quita ni cambia de tipo.
-	_expect(not builder.unmark_room(Vector2i(0, 0))["ok"], "se quitó la Oficina Ejecutiva")
-	_expect(not builder.mark_room("single_office", Vector2i(0, 0))["ok"], "se cambió el tipo de la Oficina Ejecutiva")
+	# La Oficina Ejecutiva se quita o cambia de tipo (con aviso) y se vuelve a marcar.
+	result = builder.unmark_room(Vector2i(0, 0))
+	_expect(result["ok"] and _room_type_at(Vector2i(0, 0)) == "" and String(result["message"]).contains("antes de salir"),
+		"quitar la Oficina Ejecutiva: %s" % [result])
+	_expect(builder.mark_room("executive_office", Vector2i(0, 0))["ok"], "y marcarla de nuevo")
+	result = builder.mark_room("single_office", Vector2i(0, 0))
+	_expect(result["ok"] and _room_type_at(Vector2i(0, 0)) == "single_office" and String(result["message"]).contains("antes de salir"),
+		"cambiar el tipo de la Oficina Ejecutiva: %s" % [result])
+	_expect(builder.mark_room("executive_office", Vector2i(0, 0))["ok"], "y volver a la Oficina Ejecutiva")
 	result = builder.unmark_room(Vector2i(3, 3))
 	_expect(result["ok"] and _room_type_at(Vector2i(3, 3)) == "", "quitar la sala de reuniones: %s" % [result])
 	_expect(not builder.unmark_room(Vector2i(5, 0))["ok"], "quitar donde no hay habitación")
@@ -247,12 +253,14 @@ func _check_walls_change_rooms() -> void:
 	builder.mark_room("bathroom", Vector2i(0, 7))
 	_expect(OfficeState.rooms.size() == 3, "tres habitaciones antes de tumbar paredes")
 
-	# Quitar una pared del baño lo une a la Recepción: el baño se deshace con aviso.
+	# Quitar una pared del baño lo junta con la Recepción: no se fusionan, se deshacen las dos con aviso.
 	var result: Dictionary = builder.quote([_wall(1, 6, x, "")])
-	_expect(result["ok"] and String(result["message"]).contains("Se deshace: Baño"), "aviso al deshacer: %s" % [result])
+	_expect(result["ok"] and String(result["message"]).contains("Se deshace: Recepción, Baño"), "aviso al deshacer: %s" % [result])
 	builder.apply([_wall(1, 6, x, "")])
-	_expect(_room_type_at(Vector2i(0, 7)) == "reception" and OfficeState.rooms.size() == 2
-		and _room_at(OfficeState.entrance)["cells"].size() == 39, "el baño se unió a la Recepción: %s" % [OfficeState.rooms])
+	_expect(_room_type_at(Vector2i(0, 7)) == "" and _room_type_at(OfficeState.entrance) == "" and OfficeState.rooms.size() == 1,
+		"el baño y la Recepción se deshicieron: %s" % [OfficeState.rooms])
+	builder.mark_room("reception", OfficeState.entrance)
+	_expect(_room_at(OfficeState.entrance)["cells"].size() == 39, "y la Recepción se marca de nuevo en el espacio junto")
 
 	# Las paredes exteriores no se venden: la Recepción no se abre a la calle.
 	var money: int = Economy.balance
@@ -262,20 +270,20 @@ func _check_walls_change_rooms() -> void:
 			and OfficeState.get_edge(edge) == ConstructionCatalog.WALL, "vender la pared exterior %s: %s" % [edge, result])
 	_expect(_room_type_at(OfficeState.entrance) == "reception" and _room_type_at(Vector2i(0, 0)) == "executive_office",
 		"las habitaciones siguen igual")
-	# Abierto a la calle la habitación se desharía (por eso Builder protege la Oficina Ejecutiva con locked).
+	# Abierto a la calle la habitación se desharía.
 	var open_edges: Dictionary[Vector3i, String] = OfficeState.edges.duplicate()
 	open_edges.erase(Vector3i(-1, 0, x))
 	var reconciled: Array[Dictionary] = RoomRules.reconcile(OfficeState.rooms,
 		RoomRules.find_spaces(OfficeState.lot, open_edges), OfficeState.entrance, OfficeState.furniture)
 	_expect(RoomRules.room_index_at(reconciled, Vector2i(0, 0)) < 0, "una Oficina Ejecutiva abierta debería deshacerse")
-	# Agrandarla sí: al quitar una pared interior absorbe el espacio vecino.
-	builder.mark_room("reception", OfficeState.entrance)
+	# Juntarla con la Recepción las deshace a las dos (también la Oficina Ejecutiva, que hay que volver a marcar).
 	result = builder.apply([_wall(2, 0, x, "")])
-	_expect(result["ok"] and _room_at(Vector2i(5, 7))["type"] == "executive_office"
-		and String(result["message"]).contains("Se deshace: Recepción"), "agrandar la Oficina Ejecutiva: %s" % [result])
+	_expect(result["ok"] and OfficeState.rooms.is_empty()
+		and String(result["message"]).contains("Se deshace: Oficina Ejecutiva, Recepción")
+		and String(result["message"]).contains("antes de salir de Construir"), "juntar la Oficina Ejecutiva: %s" % [result])
 	builder.apply([_wall(2, 0, x)])
-	_expect(_room_at(Vector2i(0, 0))["cells"].size() == 9 and _room_type_at(Vector2i(5, 7)) == "",
-		"al volver a poner la pared, la Oficina Ejecutiva vuelve a su espacio")
+	_expect(builder.mark_room("executive_office", Vector2i(0, 0))["ok"] and _room_at(Vector2i(0, 0))["cells"].size() == 9,
+		"al volver a poner la pared, la Oficina Ejecutiva se marca de nuevo en su espacio")
 
 
 func _push(event: InputEvent) -> void:
@@ -330,7 +338,10 @@ func _check_in_game_with_mouse() -> void:
 	await _click(at_cell.call(Vector2i(4, 6)))
 	_expect(_room_type_at(Vector2i(4, 6)) == "", "quitar la habitación con el ratón")
 	await _click(at_cell.call(Vector2i(1, 1)))
-	_expect(_room_type_at(Vector2i(1, 1)) == "executive_office", "la Oficina Ejecutiva se quitó con el ratón")
+	_expect(_room_type_at(Vector2i(1, 1)) == "", "la Oficina Ejecutiva también se quita con el ratón")
+	await press.call("executive_office")
+	await _click(at_cell.call(Vector2i(1, 1)))
+	_expect(_room_type_at(Vector2i(1, 1)) == "executive_office", "y se marca de nuevo con el ratón")
 	await press.call("reception")
 	await _click(at_cell.call(Vector2i(4, 6)))
 

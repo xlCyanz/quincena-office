@@ -18,6 +18,8 @@ const SIDES: Array[String] = [SIDE_NORTH, SIDE_SOUTH, SIDE_EAST, SIDE_WEST]
 const ENTRANCE_FIXED_MESSAGE: String = "La puerta de entrada no se cambia ni se vende: se corre sola al comprar terreno frente a ella."
 ## Lo que dice el cartel con una pared, puerta o ventana, o un piso, fuera de los bloques de construcción.
 const OFF_BLOCK_MESSAGE: String = "Se construye en bloques de 2×2: las paredes van en las líneas de bloque y el piso cubre bloques enteros."
+## Aviso al deshacer una habitación bloqueada (la Oficina Ejecutiva): sin ella no se sale de Construir.
+const RELOCK_MESSAGE: String = "Marca de nuevo la %s antes de salir de Construir"
 
 ## Casillas con personajes (no se ponen muebles ahí).
 ## Ninguna casilla (para _edges_with_land).
@@ -74,16 +76,16 @@ func quote(changes: Array[Dictionary]) -> Dictionary:
 	var rooms: Array[Dictionary] = RoomRules.reconcile(OfficeState.rooms, spaces, OfficeState.entrance,
 		OfficeState.furniture)
 	var lost: Array[String] = _lost_rooms(rooms)
-	for type_id: String in lost:
-		if RoomCatalog.is_locked(type_id):
-			return {"ok": false, "cost": cost,
-				"message": "Así se desharía la %s." % RoomCatalog.get_display_name(type_id)}
 	var message: String = _describe(effective, cost)
 	if not lost.is_empty():
 		var names: Array[String] = []
 		for type_id: String in lost:
 			names.append(RoomCatalog.get_display_name(type_id))
 		message += ". Se deshace: %s" % ", ".join(names)
+		# Una bloqueada sí se puede deshacer, pero hay que marcarla de nuevo antes de salir de Construir.
+		for type_id: String in lost:
+			if RoomCatalog.is_locked(type_id):
+				message += ". " + RELOCK_MESSAGE % RoomCatalog.get_display_name(type_id)
 	return {"ok": true, "cost": cost, "message": message, "rooms": rooms}
 
 
@@ -146,8 +148,8 @@ func _paid_kind(change: Dictionary, kind: String) -> String:
 	return kind
 
 
-# Con bloques (BuildGrid): una pieza nueva va en una línea de bloque (las del contorno, como ventanas, en cualquier
-# borde) y un piso cubre todas las casillas del local de cada bloque que toca. Quitar o vender se puede siempre.
+# Con bloques (BuildGrid): una pieza nueva va en una línea de bloque (las del contorno, como ventanas, y las que
+# cambian una pieza que ya está, en cualquier borde) y un piso cubre todas las casillas del local de cada bloque que toca. Quitar o vender se puede siempre.
 func _breaks_blocks(changes: Array[Dictionary]) -> bool:
 	if not OfficeState.build_blocks_enabled:
 		return false
@@ -156,13 +158,19 @@ func _breaks_blocks(changes: Array[Dictionary]) -> bool:
 		if change.has("cell"):
 			floor_cells[change["cell"]] = true
 		elif not String(change["kind"]).is_empty() and not BuildGrid.is_block_edge(change["edge"]) \
-				and not GridEdge.is_exterior(change["edge"], OfficeState.lot):
+				and not GridEdge.is_exterior(change["edge"], OfficeState.lot) and not _replaces_old_wall(change) \
+				and not ConstructionCatalog.is_free_door(change["kind"]):
 			return true
 	for cell: Vector2i in floor_cells:
 		for other: Vector2i in BuildGrid.block_cells(BuildGrid.block_of(cell)):
 			if OfficeState.lot.has_point(other) and not floor_cells.has(other):
 				return true
 	return false
+
+
+# Puerta, ventana o pared sobre una pieza que ya está (una pared vieja fuera de bloque se puede cambiar).
+func _replaces_old_wall(change: Dictionary) -> bool:
+	return not _current_kind(change).is_empty()
 
 
 # En el contorno solo se cambia pared por ventana o al revés.
