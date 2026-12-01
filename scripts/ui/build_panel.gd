@@ -472,6 +472,7 @@ func _build_rooms() -> Control:
 	var row: HFlowContainer = _new_flow()
 	for type_id: String in RoomCatalog.get_type_ids():
 		_add_tool_button(row, type_id, RoomCatalog.get_display_name(type_id), SECTION_ROOMS)
+	_add_tool_button(row, BuildController.TOOL_CEO_SEAT, "Silla del CEO", SECTION_ROOMS)
 	_add_tool_button(row, BuildController.TOOL_UNMARK_ROOM, "Quitar habitación", SECTION_ROOMS)
 	return row
 

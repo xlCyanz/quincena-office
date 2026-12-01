@@ -1,6 +1,7 @@
 # Juntar habitaciones: un cambio de paredes que deja dos o más habitaciones en un mismo espacio las deshace a
 # todas (no se fusionan); la Oficina Ejecutiva también se puede deshacer o quitar, pero no se sale de Construir
-# hasta que esté marcada y funcionando; se marca de nuevo (donde está la silla del CEO, o en otro espacio con una silla libre frente a un escritorio).
+# hasta que esté marcada y funcionando (la Tienda se abre desde la bandeja); la herramienta Silla del CEO lo pasa
+# a otra silla libre frente a un escritorio de su oficina; se marca de nuevo (donde está la silla del CEO, o en otro espacio con una silla libre frente a un escritorio).
 # Parte de test_all; sola: Godot --headless --path . res://tests/test_all.tscn -- --only=room_merge
 extends Node
 
@@ -25,6 +26,7 @@ func _ready() -> void:
 	_build_side_room()
 	_check_two_rooms()
 	await _check_executive_office()
+	_check_ceo_seat()
 	finished.emit(_failures, _checks)
 
 
@@ -138,3 +140,56 @@ func _check_executive_office() -> void:
 		"con el escritorio de vuelta se sale: %s" % back["message"])
 	game.queue_free()
 	await get_tree().process_frame
+
+
+# Pone una silla de id con un escritorio delante en alguna casilla libre de cells; devuelve su casilla o (-1, -1).
+func _place_chair_at_desk(id: String, cells: Array[Vector2i]) -> Vector2i:
+	for cell: Vector2i in cells:
+		if OfficeState.find_furniture_at(cell) >= 0:
+			continue
+		for rotation: int in range(4):
+			if _builder.place(id, cell, rotation)["ok"]:
+				if not OfficeState.get_desk_facing(cell).is_empty():
+					return cell
+				_builder.sell_furniture_at(cell)
+	return Vector2i(-1, -1)
+
+
+func _check_ceo_seat() -> void:
+	SaveManager.new_game()
+	Economy.earn(100000, "Prueba")
+	var old_seat: Vector2i = OfficeState.find_furniture_assigned_to("ceo")["cell"]
+	_expect(_builder.quote_set_ceo_seat(old_seat)["message"] == "Esa ya es la silla del CEO.", "su silla ya es suya")
+	var room_cells: Array[Vector2i] = OfficeState.find_room(OfficeState.EXECUTIVE_OFFICE)["cells"]
+	var chair: Vector2i = _place_chair_at_desk("executive_chair", room_cells)
+	_expect(chair != Vector2i(-1, -1), "se pone un sillón ejecutivo frente a un escritorio de su oficina")
+	var result: Dictionary = _builder.set_ceo_seat(chair)
+	_expect(result["ok"] and OfficeState.find_furniture_assigned_to("ceo")["cell"] == chair,
+		"el CEO pasa al sillón: %s" % result["message"])
+	var old_index: int = OfficeState.find_furniture_at(old_seat)
+	_expect(old_index >= 0 and String(OfficeState.furniture[old_index]["assigned_to"]).is_empty()
+		and _builder.quote_sell_furniture_at(old_seat)["ok"], "la silla de antes queda libre y se puede vender")
+	_expect(not OfficeState.get_working_room(OfficeState.EXECUTIVE_OFFICE).is_empty(), "la oficina sigue funcionando")
+	# Fuera de su oficina no: para eso se marca ahí la Oficina Ejecutiva.
+	var outside: Array[Vector2i] = []
+	for cell: Vector2i in OfficeState.lot.get_cells():
+		if not room_cells.has(cell) and cell != OfficeState.entrance:
+			outside.append(cell)
+	var far: Vector2i = Vector2i(-1, -1)
+	for cell: Vector2i in outside:
+		for rotation: int in range(4):
+			var front: Vector2i = cell + FurnitureCatalog.get_front(rotation)
+			if not outside.has(front) or not _builder.place("simple_desk", cell, rotation)["ok"]:
+				continue
+			if _builder.place("basic_chair", front, 0)["ok"] and not OfficeState.get_desk_facing(front).is_empty():
+				far = front
+				break
+			_builder.sell_furniture_at(front)
+			_builder.sell_furniture_at(cell)
+		if far != Vector2i(-1, -1):
+			break
+	var refused: Dictionary = _builder.quote_set_ceo_seat(far)
+	_expect(far != Vector2i(-1, -1) and not refused["ok"]
+		and String(refused["message"]).contains("marca ahí"), "fuera de su oficina no: %s" % refused["message"])
+	_expect(not _builder.quote_set_ceo_seat(Vector2i(5, 7))["ok"], "donde no hay silla no")
+

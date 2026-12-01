@@ -14,7 +14,9 @@ lo general (motor, convenciones, reglas de arquitectura) en `CLAUDE.md`.
   `Builder.RELOCK_MESSAGE` en el aviso; vender terreno sigue sin poder deshacer ninguna. Sin ella marcada y funcionando,
   `BuildPanel.set_build_mode(false)` (botón Salir y Escape) no sale (`can_exit_build_mode`, `get_exit_problem`:
   `NEED_EXECUTIVE_OFFICE_TEXT` o `EXECUTIVE_OFFICE_BROKEN_TEXT` con lo que le falta). Marcarla de nuevo donde no está la silla del CEO es mudarla (`_ceo_seat_outside` →
-  `quote_move_ceo_office`, pide una silla libre frente a un escritorio). Prueba `test_room_merge`.
+  `quote_move_ceo_office`, pide una silla libre frente a un escritorio). La herramienta Silla del CEO (`BuildController.TOOL_CEO_SEAT`,
+  en Habitaciones; `Builder.quote_set_ceo_seat`/`set_ceo_seat`) pasa al CEO a otra silla sin dueño con un escritorio delante, dentro de
+  la Oficina Ejecutiva (sin ella marcada, en cualquier lugar); la de antes queda libre. Prueba `test_room_merge`.
 - Las paredes y puertas del contorno del local no se compran ni se venden; los pisos no se quitan, solo se cambian por otro.
 - El local es un conjunto de casillas (`Lot`, `OfficeState.lot`; `lot_rect` es solo el rectángulo que lo encierra). Crece comprando
   terreno: el solar, menos el local inicial (`OfficeState.get_base_rect`), se parte en lotes rectangulares de tamaños variados

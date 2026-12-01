@@ -148,6 +148,50 @@ func _free_seat_with_desk(cells: Array[Vector2i]) -> int:
 	return -1
 
 
+## Cotiza pasar al CEO a la silla de cell: una sin dueño con un escritorio delante, dentro de la Oficina
+## Ejecutiva (si no hay una marcada, en cualquier lugar). La de antes queda libre para venderla o guardarla.
+func quote_set_ceo_seat(cell: Vector2i) -> Dictionary:
+	var index: int = OfficeState.find_furniture_at(cell)
+	if index < 0 or not bool(FurnitureCatalog.get_item(OfficeState.furniture[index]["id"]).get("is_seat", false)):
+		return _fail(0, "Haz clic en una silla para que sea la del CEO.")
+	var chair: Dictionary = OfficeState.furniture[index]
+	if chair["assigned_to"] == "ceo":
+		return _fail(0, "Esa ya es la silla del CEO.")
+	if not String(chair["assigned_to"]).is_empty():
+		return _fail(0, "Esa silla ya es de alguien.")
+	var desk: Dictionary = OfficeState.get_desk_facing(chair["cell"])
+	if desk.is_empty():
+		return _fail(0, "Esa silla necesita un escritorio delante.")
+	var room: Dictionary = OfficeState.find_room(OfficeState.EXECUTIVE_OFFICE)
+	if not room.is_empty():
+		var cells: Array[Vector2i] = room["cells"]
+		var front: Vector2i = FurnitureCatalog.FRONT_DIRECTIONS[int(desk["direction"])]
+		if not cells.has(chair["cell"]) or not cells.has(chair["cell"] + front):
+			return _fail(0, "La silla del CEO va en la %s; para llevarlo a otra habitación, marca ahí la %s." % [
+				RoomCatalog.get_display_name(OfficeState.EXECUTIVE_OFFICE), RoomCatalog.get_display_name(OfficeState.EXECUTIVE_OFFICE)])
+	var furniture: Array[Dictionary] = []
+	for other: int in range(OfficeState.furniture.size()):
+		var item: Dictionary = OfficeState.furniture[other].duplicate()
+		if item["assigned_to"] == "ceo":
+			item["assigned_to"] = ""
+		if other == index:
+			item["assigned_to"] = "ceo"
+		furniture.append(item)
+	return {"ok": true, "cost": 0, "furniture": furniture,
+		"message": "El CEO pasa a esta silla (%s); la de antes queda libre." % FurnitureCatalog.get_item(chair["id"])["name"]}
+
+
+func set_ceo_seat(cell: Vector2i) -> Dictionary:
+	var result: Dictionary = quote_set_ceo_seat(cell)
+	if not result["ok"]:
+		return result
+	var furniture: Array[Dictionary] = result["furniture"]
+	OfficeState.furniture = furniture
+	result.erase("furniture")
+	EventBus.office_changed.emit()
+	return result
+
+
 ## Quita la habitación de cell; el espacio queda sin tipo.
 func quote_unmark_room(cell: Vector2i) -> Dictionary:
 	var index: int = RoomRules.room_index_at(OfficeState.rooms, cell)

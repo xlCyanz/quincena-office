@@ -28,6 +28,8 @@ const TOOL_SELL: String = "sell"
 ## Guardar en el inventario un mueble puesto (como Vender, pero sin dinero: se vuelve a colocar gratis).
 const TOOL_STORE: String = "store"
 const TOOL_UNMARK_ROOM: String = "unmark_room"
+## Elige otra silla para el CEO (Habitaciones).
+const TOOL_CEO_SEAT: String = "ceo_seat"
 const TOOL_LAND: String = "land"
 ## Sin herramienta: el clic no hace nada (al abrir Inventario o cuando se acaba lo elegido).
 const TOOL_NONE: String = "none"
@@ -486,6 +488,10 @@ func _update_preview(announce: bool = true) -> void:
 			_preview_quarter = FurnitureCatalog.get_quarter(item)
 			_preview_front = FurnitureCatalog.get_front(int(item["rotation"]) + 1)
 		_apply_preview = func() -> Dictionary: return builder.rotate(cell, quarter)
+	elif tool == TOOL_CEO_SEAT:
+		_preview_cells = _footprint_at(cell)
+		quote = builder.quote_set_ceo_seat(cell)
+		_apply_preview = func() -> Dictionary: return builder.set_ceo_seat(cell)
 	elif _is_room_tool() or tool == TOOL_UNMARK_ROOM:
 		if OfficeState.lot.has_point(cell):
 			_preview_cells = _space_at(cell)
@@ -608,7 +614,7 @@ func _structure_changes(start: Vector2, end: Vector2) -> Array[Dictionary]:
 				changes.append({"edge": edge, "kind": ""})
 			else:
 				changes.append({"cell": Vector2i(end.round()), "kind": ConstructionCatalog.BARE_FLOOR})
-		TOOL_ROTATE, TOOL_UNMARK_ROOM, TOOL_MOVE, TOOL_NONE:
+		TOOL_ROTATE, TOOL_UNMARK_ROOM, TOOL_CEO_SEAT, TOOL_MOVE, TOOL_NONE:
 			pass
 		_:
 			var first: Vector2i = Vector2i(start.round())
