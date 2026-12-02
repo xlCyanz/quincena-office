@@ -402,7 +402,8 @@ static func describe_employee(employee: Dictionary) -> String:
 		MoneyFormat.format(employee["salary"])]
 
 
-# La entrevista revela los valores reales y un rasgo (el primero que aún no se conoce).
+# La entrevista revela los valores reales y un rasgo (el primero que aún no se conoce). Su espera vuelve a
+# contar desde hoy: si no, el citado al final de sus días se iría esa misma noche sin dar tiempo a ofrecerle.
 func _finish_interview() -> void:
 	if String(interview.get("by", "ceo")) == "ceo":
 		_interview_spans.append(Vector2i(int(interview["starts_at"]), int(interview["ends_at"])))
@@ -413,6 +414,7 @@ func _finish_interview() -> void:
 	if candidate.is_empty():
 		return
 	candidate["interviewed"] = true
+	candidate["arrived_day"] = GameClock.get_day_count()
 	var known: Array[String] = candidate["known_traits"]
 	for trait_id: String in candidate["traits"]:
 		if not known.has(trait_id):

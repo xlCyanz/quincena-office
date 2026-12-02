@@ -149,6 +149,8 @@ func _check_ceo() -> void:
 	Staff.check_interview()
 	Staff.call("_check_appointments")
 	_expect(bool(first["interviewed"]), "el primero quedó entrevistado")
+	_expect(Staff.candidate_days_left(first) == int(StaffCatalog.get_hiring("candidate_days")),
+		"su espera vuelve a contar desde la entrevista: %d días" % Staff.candidate_days_left(first))
 	_expect(int(Staff.interview.get("candidate_id", -1)) == int(second["id"]), "después llaman al segundo")
 	# Aquí no se lo deja caminar: empieza igual al tope.
 	var called: int = Staff.get_absolute_minute()
@@ -160,6 +162,9 @@ func _check_ceo() -> void:
 		"sin sentarse empieza a los %d minutos" % int(StaffCatalog.get_hiring("interview_walk_max_minutes")))
 	await _advance_to(Staff.get_absolute_minute() + 30)
 	Staff.check_interview()
+
+	Staff.call("_process_arrivals", GameClock.get_day_count() + 1)
+	_expect(not Staff.get_candidate(int(first["id"])).is_empty(), "al día siguiente el entrevistado sigue ahí para ofrecerle")
 
 	# Quien entrevista no está (el CEO se fue a casa): se cancela con aviso.
 	_expect(Staff.schedule_interview(int(third["id"]))["ok"], "cita al tercero")

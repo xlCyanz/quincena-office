@@ -394,7 +394,8 @@ lo general (motor, convenciones, reglas de arquitectura) en `CLAUDE.md`.
   (`appointment_problem`), que cita para el próximo día en que trabaja quien entrevista a su hora de entrada (el CEO a su llegada) o el siguiente
   hueco de media hora antes de su almuerzo (`_next_appointment_slot`, hasta `appointment_max_days`). `_check_appointments` (en `_process` y cada hora)
   a la hora, si quien entrevista está y no hay otra, llama al candidato (`_call_interview`: `called_at`, `starts_at`/`ends_at` = `INTERVIEW_NOT_STARTED`, `is_interview_started`); la media hora empieza cuando se sienta en la silla de visita (`main._on_interviewee_seated` → `start_called_interview`) o a los `interview_walk_max_minutes` (90) sin escena que lo dibuje; mientras camina el CEO rinde entero; a los `appointment_grace_minutes` sin él la cancela con
-  aviso. El citado no se va (`_process_arrivals`). `get_appointment_arrival` (10–25 min antes, fijo por candidato): `main._sync_appointments` lo
+  aviso. El citado no se va (`_process_arrivals`); al terminar la entrevista su espera vuelve a contar desde ese día (`_finish_interview`
+  pone `arrived_day` en hoy). `get_appointment_arrival` (10–25 min antes, fijo por candidato): `main._sync_appointments` lo
   dibuja (`appointment_visitors`) de pie en la Recepción o junto a la entrada y `_sync_interview` lo pasa a `interviewee`. `start_interview` sigue
   empezando una al momento (pruebas). Prueba `test_appointments`.
 - Errores (`data/contracts.json`, bugs): programar genera `bugs_hidden` (1 cada 20/30/45/70 puntos por nivel, el doble cansado o con estrés ≥70, sin acumularse);
