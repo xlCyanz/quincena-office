@@ -22,7 +22,7 @@ from PIL import Image  # noqa: E402
 import sheet  # noqa: E402
 
 sys.path.insert(0, os.path.join(HERE, "art", "characters"))
-import _figure as character  # noqa: E402
+import _toon_sheets as characters  # noqa: E402
 
 TILE = (128, 64)
 VARIANTS = 4
@@ -78,70 +78,6 @@ DESK_SETS = {"long_desk": {"basic_computer": ["desk_long_basic"],
 # <base>_back_r0); el respaldo va delante o detrás de quien se sienta según la rotación.
 PARTS = ("chair_basic", "chair_ergonomic", "chair_mesh", "chair_manager", "chair_executive", "chair_visitor",
          "chair_stool")
-
-# Personajes: cuadros de cada pose, en el orden de las columnas de la hoja.
-CHARACTER_CELL = (128, 128)
-CHARACTER_POSES = (("stand", 1), ("sit", 1), ("idle", character.IDLE_FRAMES), ("walk", character.WALK_FRAMES),
-                   ("type", character.TYPE_FRAMES))
-CHARACTER_VARIANTS = ("", "_v1", "_v2")
-# Tope de colores por tabla de paleta: el tamaño de los arreglos de character_palette.gdshader.
-PALETTE_MAX = 48
-# Poses del suape, solo del personal de limpieza: van en una hoja aparte (<aspecto>_tools.png).
-TOOL_POSES = (("mop", character.MOP_FRAMES), ("mopwalk", character.MOPWALK_FRAMES))
-
-
-def palette_map(base, variant):
-    """Tono de cada capa de `base` -> el mismo tono de `variant` (solo los que cambian)."""
-    mapping = {}
-    for layer in character.LAYER_ORDER:
-        for old, new in zip(base.ramp(layer).colors, variant.ramp(layer).colors):
-            old, new = tuple(int(v) for v in old), tuple(int(v) for v in new)
-            if mapping.get(old, new) != new:
-                raise SystemExit("personajes: el color %s está en dos capas con destinos distintos" % (old,))
-            mapping[old] = new
-    return {old: new for old, new in mapping.items() if old != new}
-
-
-def check_ramp_colors(image, look, name):
-    """El shader de paleta cambia colores exactos: todo píxel de la persona tiene que ser de una rampa."""
-    allowed = {tuple(int(v) for v in color) for layer in character.LAYER_ORDER for color in look.ramp(layer).colors}
-    if (255, 255, 255) in allowed:
-        raise SystemExit("personajes: el blanco puro no puede ir en una rampa (es el de los dibujos sin textura)")
-    arr = np.array(image)
-    for color in np.unique(arr[arr[..., 3] > 0][:, :3], axis=0):
-        if tuple(int(v) for v in color) not in allowed:
-            raise SystemExit("%s: el color %s está fuera de las rampas del aspecto" % (name, tuple(color)))
-
-
-def palette_entry(style, suffix, sheet_look):
-    """Tabla de paleta de un aspecto: hoja base y colores de y hacia (hex), los que cambia el shader."""
-    mapping = palette_map(character.LOOKS[style.name][""], character.LOOKS[style.name][suffix])
-    if len(mapping) > PALETTE_MAX:
-        raise SystemExit("%s%s: %d colores de paleta (el shader admite %d)" % (style.name, suffix, len(mapping), PALETTE_MAX))
-    hexes = lambda color: "%02x%02x%02x" % color  # noqa: E731
-    return {"sheet": sheet_look, "from": [hexes(old) for old in mapping], "to": [hexes(new) for new in mapping.values()]}
-
-# Sillas con las que se arma «sentado en su silla»: mueble del juego -> base del sprite.
-SEATED_CHAIRS = {"basic_chair": "chair_basic", "ergonomic_chair": "chair_ergonomic", "mesh_chair": "chair_mesh",
-                 "manager_chair": "chair_manager", "executive_chair": "chair_executive",
-                 "visitor_chair": "chair_visitor", "stool": "chair_stool"}
-
-
-def check_chair_colors(load):
-    """Ningún tono de una silla puede ser también de la ropa, la piel o el pelo de un personaje."""
-    used = {}
-    for style in character.STYLES:
-        for variant, look in character.LOOKS[style.name].items():
-            for layer in character.LAYER_ORDER:
-                for color in look.ramp(layer).colors:
-                    used[tuple(color)] = "%s%s (%s)" % (style.name, variant, layer)
-    for base in SEATED_CHAIRS.values():
-        for rotation in range(4):
-            arr = np.array(load("%s_r%d" % (base, rotation)))
-            for color in np.unique(arr[arr[..., 3] > 0][:, :3], axis=0):
-                key = tuple(int(v) for v in color)
-                if key in used:
-                    raise SystemExit("%s usa el color %s, que también es de %s" % (base, key, used[key]))
 
 
 def bleed(tile):
@@ -284,97 +220,7 @@ def main():
     for icon in UI_ICONS:
         copy("ui_" + icon, "ui")
 
-    # ---- personajes
-    # Cada hoja lleva además «sentado en su silla» por silla: silla entera + persona con su paleta +
-    # la parte de la silla que la tapa.
-    chair_poses = [(pose, count) for pose, count in CHARACTER_POSES if pose in ("sit", "type")]
-    all_poses = list(CHARACTER_POSES)
-    for item, base in SEATED_CHAIRS.items():
-        all_poses += [("%s_%s" % (pose, item), count) for pose, count in chair_poses]
-    columns = sum(count for _pose, count in all_poses)
-    poses = {}
-    column = 0
-    for pose, count in all_poses:
-        poses[pose] = {"column": column, "frames": count}
-        column += count
-    characters_dir = os.path.join(ROOT, "assets", "sprites", "characters")
-    os.makedirs(characters_dir, exist_ok=True)
-    check_chair_colors(load)
-    chairs = {}
-    for item, base in SEATED_CHAIRS.items():
-        for rotation in range(4):
-            whole = Image.new("RGBA", CHARACTER_CELL, (0, 0, 0, 0))
-            source = load("%s_r%d" % (base, rotation))
-            whole.paste(source.crop((0, 0, CHARACTER_CELL[0], CHARACTER_CELL[1] - character.CHAIR_SHIFT)),
-                        (0, character.CHAIR_SHIFT))
-            chairs[(item, rotation)] = whole
-    looks = {}
-    palettes = {}
-    for style in character.STYLES:
-        frames = []  # (columna, fila, persona, silla entera o None, parte de la silla que tapa o None)
-        for rotation in range(4):
-            column = 0
-            for pose, count in all_poses:
-                plain = pose.split("_")[0]
-                item = pose[len(plain) + 1:]
-                for frame in range(count):
-                    name = "character_%s%s_r%d" % (style.prefix, plain, rotation)
-                    if plain not in ("stand", "sit"):
-                        name += "_%d" % (frame + 1)
-                    image = load(name)
-                    if image.size != CHARACTER_CELL or anchor(name) != [64.0, 112.0]:
-                        raise SystemExit("%s: lienzo o apoyo distinto del esperado" % name)
-                    check_ramp_colors(image, character.LOOKS[style.name][""], name)
-                    chair = over = None
-                    if item:
-                        chair = chairs[(item, rotation)]
-                        over = load("%s_%s" % (name, SEATED_CHAIRS[item]))
-                    frames.append((column, rotation, image, chair, over))
-                    column += 1
-        # Una hoja por aspecto con la paleta base; las otras paletas las pone el shader (palettes).
-        page = Image.new("RGBA", (CHARACTER_CELL[0] * columns, CHARACTER_CELL[1] * 4), (0, 0, 0, 0))
-        for column, row, image, chair, over in frames:
-            if chair is not None:
-                joined = chair.copy()
-                joined.alpha_composite(image)
-                joined.alpha_composite(over)
-                image = joined
-            page.paste(image, (column * CHARACTER_CELL[0], row * CHARACTER_CELL[1]))
-        page.save(os.path.join(characters_dir, style.name + ".png"))
-        for suffix in CHARACTER_VARIANTS:
-            looks[style.name + suffix] = "characters/%s.png" % style.name
-            if suffix:
-                palettes[style.name + suffix] = palette_entry(style, suffix, style.name)
-    # Los globos se dibujan en el mismo nodo que la persona (con el shader de paleta): sus tonos no pueden cambiar.
-    swapped = {color for entry in palettes.values() for color in entry["from"]}
-    for icon in STATUS_ICONS:
-        arr = np.array(load("status_" + icon))
-        for color in np.unique(arr[arr[..., 3] > 0][:, :3], axis=0):
-            if "%02x%02x%02x" % tuple(int(v) for v in color) in swapped:
-                raise SystemExit("status_%s: el color %s es de una paleta de personaje" % (icon, tuple(color)))
-    tool_poses = {}
-    column = 0
-    for pose, count in TOOL_POSES:
-        tool_poses[pose] = {"column": column, "frames": count}
-        column += count
-    tool_looks = {}
-    for style in character.STYLES:
-        if style.outfit not in character.CLEANING_STYLES:
-            continue
-        page = Image.new("RGBA", (CHARACTER_CELL[0] * column, CHARACTER_CELL[1] * 4), (0, 0, 0, 0))
-        for rotation in range(4):
-            for pose, count in TOOL_POSES:
-                for frame in range(count):
-                    name = "character_%s%s_r%d_%d" % (style.prefix, pose, rotation, frame + 1)
-                    image = load(name)
-                    if image.size != CHARACTER_CELL or anchor(name) != [64.0, 112.0]:
-                        raise SystemExit("%s: lienzo o apoyo distinto del esperado" % name)
-                    check_ramp_colors(image, character.LOOKS[style.name][""], name)
-                    page.paste(image, ((tool_poses[pose]["column"] + frame) * CHARACTER_CELL[0],
-                                       rotation * CHARACTER_CELL[1]))
-        page.save(os.path.join(characters_dir, style.name + "_tools.png"))
-        for suffix in CHARACTER_VARIANTS:
-            tool_looks[style.name + suffix] = "characters/%s_tools.png" % style.name
+    # ---- personajes (las hojas las dibuja art/characters/_toon_sheets.py)
     copy("character_stand_shadow", "characters")
     copy("mop_bucket", "characters")
     copy("mop_bucket_shadow", "characters")
@@ -395,18 +241,16 @@ def main():
                        "empieza (base_z); on = dibujos de la pantalla prendida con play_frames cuadros <dibujo>_<eje>_play_<n>. doors: piezas cuyo "
                        "tramo alto se abre en frames cuadros <pieza>_tall_<eje>_open_<n>. wall_shadow: sombra de la pared alta en "
                        "la casilla de adentro (%s = eje). dirt: manchas de suciedad (sprites de una casilla). ui_icons: icono de la barra -> sprite. status_icons: icono -> sprite del "
-                       "globo. characters: hojas de personajes (looks: "
-                       "aspecto -> archivo; una fila por dirección r0..r3; palettes: aspecto -> hoja base (sheet) y colores "
-                       "exactos que cambia el shader de paleta (from -> to, hex); poses: columna del primer cuadro y "
-                       "cuántos tiene; sit_<silla> y type_<silla> = sentado en esa silla, con la silla dibujada; "
-                       "tool_poses y tool_looks: poses del suape (mop, mopwalk) en una hoja aparte, solo del personal "
-                       "de limpieza; bucket: el cubo que se dibuja junto a quien trapea; "
-                       "cell y anchor en px del sprite).",
+                       "globo. characters: hojas de personajes en índices de color (looks: aspecto -> archivo; una fila por "
+                       "dirección r0..r3, y cada wrap cuadros la hoja sigue en otras 4 filas; palettes: colores de cada "
+                       "aspecto por índice, seguidos de shared_colors, los de las sillas; poses: columna del primer cuadro "
+                       "y cuántos tiene; sit_<silla> y type_<silla> = sentado en esa silla, con la silla dibujada; "
+                       "portraits: recorte [x, y, lado] de la foto de carné; tool_poses y tool_looks: poses del suape "
+                       "(mop, mopwalk) en una hoja aparte, solo del personal de limpieza; bucket: el cubo que se dibuja "
+                       "junto a quien trapea; cell y anchor en px de la hoja; scale = px de la hoja por px del mundo).",
         "scale": 2,
         "ground": {"file": "res://assets/tiles/ground.png", "tile": list(TILE), "styles": styles},
-        "characters": {"cell": list(CHARACTER_CELL), "anchor": [64, 112], "poses": poses, "looks": looks,
-                       "palettes": palettes, "tool_poses": tool_poses, "tool_looks": tool_looks, "bucket": "mop_bucket",
-                       "shadow": "character_stand_shadow"},
+        "characters": characters.section(),
         "furniture": furniture,
         "seats": seats,
         "edges": edges,
@@ -421,7 +265,7 @@ def main():
     with open(os.path.join(ROOT, "data", "sprites.json"), "w") as handle:
         json.dump(data, handle, indent="\t", sort_keys=True, ensure_ascii=False)
         handle.write("\n")
-    print("suelo: %d estilos · muebles: %d · aspectos: %d · piezas: %d" % (len(styles), len(furniture), len(looks), len(sprites)))
+    print("suelo: %d estilos · muebles: %d · aspectos: %d · piezas: %d" % (len(styles), len(furniture), len(data["characters"]["looks"]), len(sprites)))
 
 
 if __name__ == "__main__":

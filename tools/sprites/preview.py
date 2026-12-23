@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Vista previa: arma una oficina con los PNG de tools/sprites/art/ y una hoja de contacto de paredes y personajes.
+# Vista previa: arma una oficina con los PNG de tools/sprites/art/ y una hoja de contacto de paredes.
 #
 #   python3 tools/sprites/preview.py --out CARPETA [--seed N]
 #
@@ -17,6 +17,9 @@ import numpy as np  # noqa: E402
 from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 
 import sheet  # noqa: E402
+
+sys.path.insert(0, os.path.join(HERE, "art", "characters"))
+import _toon_sheets  # noqa: E402
 
 # Medidas del local y del terreno, en casillas.
 OFFICE_COLS = 6
@@ -40,7 +43,7 @@ RANK_BACK = 4
 RANK_PERSON = 5
 
 # Grupos de la hoja de contacto, en orden.
-GROUPS = ("walls", "characters")
+GROUPS = ("walls",)
 
 
 class PreviewScene(sheet.Scene):
@@ -97,7 +100,7 @@ class Office(object):
 
     def __init__(self, seed):
         self.seed = seed
-        self.art = sheet.art_sprites()  # todo lo dibuja Moana
+        self.art = sheet.art_sprites()  # todo menos los personajes
         self.manifest = dict((name, entry) for name, (_path, entry) in self.art.items())
         cols = OFFICE_COLS + 2 * GRASS
         rows = OFFICE_ROWS + 2 * GRASS
@@ -211,9 +214,11 @@ class Office(object):
 
     # ------------------------------------------------------------------ personas
 
-    def person(self, name, x, y):
+    def person(self, look, rotation, x, y):
         c = self.center(x, y)
-        self.scene.put(self.img(name), c, self.anchor(name, (64, 112)), c, RANK_PERSON)
+        # La hoja va al doble de resolución que los demás sprites.
+        image = _toon_sheets.picture(look, rotation).resize((128, 144), Image.NEAREST)
+        self.scene.put(image, c, (64, 128), c, RANK_PERSON)
         self.scene.put_shadow(self.img("character_stand_shadow"), c, self.anchor("character_stand_shadow", (64, 112)))
 
     # ------------------------------------------------------------------ armado
@@ -233,12 +238,12 @@ class Office(object):
         self.small("plant_small_q", 5, 0, 3)
         self.small("plant_small_q", 0, 4, 1)
         # Personas: las 4 direcciones y las variantes de paleta; una afuera, frente a la puerta baja.
-        self.person("character_stand_r1", 2, 0)
-        self.person("character_stand_r2", 3, 4)
-        self.person("character_stand_r0", 3, 3)
-        self.person("character_stand_r3", 6, 3)
-        self.person("character_office_stand_r1", 0, 2)
-        self.person("character_woman_stand_r1", 5, 1)
+        self.person("casual", 1, 2, 0)
+        self.person("casual_v1", 2, 3, 4)
+        self.person("casual", 0, 3, 3)
+        self.person("casual_v2", 3, 6, 3)
+        self.person("office", 1, 0, 2)
+        self.person("woman", 1, 5, 1)
         return self.scene
 
 
@@ -252,15 +257,13 @@ def _font(size):
 
 
 def contact(scale=3, columns=8, gap=12):
-    """Las piezas de GROUPS (carpetas de art/; de los personajes, solo de pie), ×scale sobre un fondo, con su nombre."""
+    """Las piezas de GROUPS (carpetas de art/), ×scale sobre un fondo, con su nombre."""
     by_group = {}
     for folder, manifest in sheet.art_manifests():
         group = os.path.relpath(folder, sheet.ART_DIR).split(os.sep)[0]
         if group not in GROUPS:
             continue
         for name in sorted(manifest["sprites"]):
-            if group == "characters" and "_stand_r" not in name:
-                continue
             by_group.setdefault(group, []).append(os.path.join(folder, name))
     order = [g for g in GROUPS if g in by_group] + sorted(g for g in by_group if g not in GROUPS)
     label_font = _font(18)

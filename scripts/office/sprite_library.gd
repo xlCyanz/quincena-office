@@ -7,19 +7,13 @@ const DATA_PATH: String = "res://data/sprites.json"
 const FOLDER: String = "res://assets/sprites/"
 ## Opacidad de las sombras de piso (el sprite de sombra es opaco).
 const SHADOW_ALPHA: float = 0.3
-## Shader que pone la paleta de cada aspecto sobre la hoja base (tablas en characters.palettes).
+## Shader que pone los colores de cada aspecto sobre su hoja de índices (tablas en characters.palettes).
 const PALETTE_SHADER: Shader = preload("res://scripts/office/character_palette.gdshader")
-## Foto de carné: fila de la hoja que mira al frente, lado del recorte (px de hoja) y aire sobre la cabeza.
-const PORTRAIT_ROW: int = 1
-const PORTRAIT_SIZE: int = 64
-const PORTRAIT_HEADROOM: int = 6
 
 static var _data: Dictionary = {}
 static var _textures: Dictionary[String, Texture2D] = {}
 ## Material de paleta por aspecto (null si usa la paleta base).
 static var _palette_materials: Dictionary[String, ShaderMaterial] = {}
-## Recorte de la foto por hoja (ver get_portrait).
-static var _portrait_rects: Dictionary[String, Rect2] = {}
 ## Parte no transparente de cada sprite, en px de su imagen (ver get_visible_rect).
 static var _used_rects: Dictionary[String, Rect2i] = {}
 ## Imagen de cada sprite (null sin ventana: el renderizador mudo no la da).
@@ -319,14 +313,19 @@ static func draw_character(canvas: CanvasItem, look: String, pose: String, rotat
 		canvas.material = palette
 	var cell := Vector2(float(characters["cell"][0]), float(characters["cell"][1]))
 	var anchor := Vector2(float(characters["anchor"][0]), float(characters["anchor"][1]))
+	var factor: float = float(characters["scale"])
 	var column: int = int(poses[pose]["column"]) + posmod(frame, int(poses[pose]["frames"]))
-	var source := Rect2(Vector2(column, posmod(rotation, 4)) * cell, cell)
-	var target := Rect2(at - anchor / get_scale(), cell / get_scale())
+	# La hoja sigue en otras 4 filas cada `wrap` cuadros.
+	var wrap: int = int(characters["wrap"])
+	var source := Rect2(Vector2(column % wrap, posmod(rotation, 4) + 4 * (column / wrap)) * cell, cell)
+	var target := Rect2(at - anchor / factor, cell / factor)
 	if band != Vector2.ZERO:
-		var top: float = clampf(anchor.y - band.y, 0.0, cell.y)
-		var bottom: float = clampf(anchor.y - band.x, 0.0, cell.y)
+		# La franja viene en px de sprite de los muebles.
+		var limits: Vector2 = band * factor / get_scale()
+		var top: float = clampf(anchor.y - limits.y, 0.0, cell.y)
+		var bottom: float = clampf(anchor.y - limits.x, 0.0, cell.y)
 		source = Rect2(source.position + Vector2(0.0, top), Vector2(cell.x, bottom - top))
-		target = Rect2(target.position + Vector2(0.0, top / get_scale()), source.size / get_scale())
+		target = Rect2(target.position + Vector2(0.0, top / factor), source.size / factor)
 	canvas.draw_texture_rect_region(texture, target, source)
 	return true
 
@@ -335,45 +334,35 @@ static func draw_character(canvas: CanvasItem, look: String, pose: String, rotat
 ## {} si no hay hoja.
 static func get_portrait(look: String) -> Dictionary:
 	var characters: Dictionary = get_data().get("characters", {})
-	var looks: Dictionary = characters.get("looks", {})
-	var poses: Dictionary = characters.get("poses", {})
-	if not looks.has(look) or not poses.has("stand"):
+	var file: String = String(characters.get("looks", {}).get(look, ""))
+	var area: Array = characters.get("portraits", {}).get(file, [])
+	if area.is_empty():
 		return {}
-	var path: String = FOLDER + String(looks[look])
+	var path: String = FOLDER + file
 	if not _textures.has(path):
 		_textures[path] = (load(path) as Texture2D) if ResourceLoader.exists(path) else null
-	var texture: Texture2D = _textures[path]
-	if texture == null:
+	if _textures[path] == null:
 		return {}
-	if not _portrait_rects.has(path):
-		var cell := Vector2i(int(characters["cell"][0]), int(characters["cell"][1]))
-		var frame := Rect2i(Vector2i(int(poses["stand"]["column"]) * cell.x, PORTRAIT_ROW * cell.y), cell)
-		var used: Rect2i = texture.get_image().get_region(frame).get_used_rect()
-		var center_x: int = frame.position.x + used.position.x + used.size.x / 2
-		var top: int = frame.position.y + used.position.y - PORTRAIT_HEADROOM
-		_portrait_rects[path] = Rect2(center_x - PORTRAIT_SIZE / 2, top, PORTRAIT_SIZE, PORTRAIT_SIZE)
-	return {"texture": texture, "source": _portrait_rects[path], "material": get_character_material(look)}
+	var source := Rect2(float(area[0]), float(area[1]), float(area[2]), float(area[2]))
+	return {"texture": _textures[path], "source": source, "material": get_character_material(look)}
 
 
-## Material con la paleta de ese aspecto sobre su hoja base; null si es la paleta base o no existe.
+## Material con los colores de ese aspecto (la hoja solo trae índices); null si no existe.
 static func get_character_material(look: String) -> ShaderMaterial:
 	if _palette_materials.has(look):
 		return _palette_materials[look]
-	var palette: Dictionary = get_data().get("characters", {}).get("palettes", {}).get(look, {})
+	var characters: Dictionary = get_data().get("characters", {})
+	var colors: Array = characters.get("palettes", {}).get(look, [])
 	var material: ShaderMaterial = null
-	if not palette.is_empty():
-		var from_colors := PackedVector3Array()
-		var to_colors := PackedVector3Array()
-		for index: int in range(palette["from"].size()):
-			var from_color := Color(String(palette["from"][index]))
-			var to_color := Color(String(palette["to"][index]))
-			from_colors.append(Vector3(from_color.r, from_color.g, from_color.b))
-			to_colors.append(Vector3(to_color.r, to_color.g, to_color.b))
+	if not colors.is_empty():
+		# Los colores de las sillas van después de los del aspecto y son los mismos para todos.
+		var table: Array = colors + (characters.get("shared_colors", []) as Array)
+		var image := Image.create_empty(table.size(), 1, false, Image.FORMAT_RGB8)
+		for index: int in range(table.size()):
+			image.set_pixel(index, 0, Color(String(table[index])))
 		material = ShaderMaterial.new()
 		material.shader = PALETTE_SHADER
-		material.set_shader_parameter("color_count", from_colors.size())
-		material.set_shader_parameter("from_colors", from_colors)
-		material.set_shader_parameter("to_colors", to_colors)
+		material.set_shader_parameter("palette", ImageTexture.create_from_image(image))
 	_palette_materials[look] = material
 	return material
 

@@ -17,7 +17,7 @@ const SHADE: float = 0.22
 var _look: String = ""
 var _color: Color = DEFAULT_COLOR
 var _portrait: Dictionary = {}
-# Las paletas cambian colores exactos: el fondo y el borde van en otro nodo sin el material.
+# El material solo entiende la hoja de índices: el fondo y el borde van en otro nodo sin el material.
 var _backdrop: Control
 
 

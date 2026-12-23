@@ -29,7 +29,7 @@ const STATUS_ICONS: Dictionary[String, Array] = {
 const ICON_RADIUS: float = 7.0
 const ICON_FONT_SIZE: int = 11
 ## Zona de clic relativa al punto de apoyo (ya con BODY_SCALE).
-const CLICK_AREA := Rect2(-10.0, -52.0, 20.0, 56.0)
+const CLICK_AREA := Rect2(-10.0, -54.0, 20.0, 58.0)
 ## Ciclos de caminar por casilla y segundos reales por cuadro de las poses quietas.
 const WALK_CYCLES_PER_CELL: float = 1.5
 const FRAME_SECONDS: Dictionary[String, float] = {"idle": 0.45, "type": 0.14, "mop": 0.3}
@@ -37,10 +37,12 @@ const FRAME_SECONDS: Dictionary[String, float] = {"idle": 0.45, "type": 0.14, "m
 const BUCKET_SIDE: float = 0.42
 const BUCKET_BACK: float = 0.12
 ## Posición del icono de estado sobre la cabeza, de pie y sentado.
-const SPRITE_ICON_STANDING := Vector2(11.0, -52.0)
-const SPRITE_ICON_SEATED := Vector2(11.0, -46.0)
+const SPRITE_ICON_STANDING := Vector2(11.0, -56.5)
+const SPRITE_ICON_SEATED := Vector2(11.0, -50.5)
 ## Sentado de espaldas: franja del sprite que se dibuja, desde el asiento hacia arriba.
 const SEATED_BACK_BAND := Vector2(21.0, 128.0)
+## Sofá de espera visto de frente: casillas hacia adelante, para que las piernas pasen el canto del asiento.
+const SOFA_FORWARD: float = 0.15
 ## Franja de antebrazos y manos del sprite sentado, en px sobre los pies.
 const HANDS_BAND := Vector2(41.0, 52.0)
 ## Paletas de cada conjunto (base, piel oscura, piel clara).
@@ -413,6 +415,8 @@ func _refresh_seat() -> void:
 					_seat_facing = int(desk["direction"])
 					_at_computer = bool(desk["computer"])
 				_tuck = FurnitureView.get_seat_offset(_seat_cell)
+			elif _seat_facing == 1 or _seat_facing == 2:
+				_tuck = Vector2(FurnitureCatalog.get_front(_seat_facing)) * SOFA_FORWARD
 	_animate(0.0, Vector2.ZERO)
 	_update_position()
 

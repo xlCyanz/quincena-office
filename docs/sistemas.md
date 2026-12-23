@@ -144,7 +144,7 @@ lo general (motor, convenciones, reglas de arquitectura) en `CLAUDE.md`.
 - Sillas de oficina (`data/furniture.json`, todas `is_seat`, sin `upgrade_to`): de malla (`mesh_chair`, $150, −5/h), gerencial
   (`manager_chair`, $400, −4/h, 1 de ambiente), sillón ejecutivo (`executive_chair`, $700, −3/h, 2 de ambiente), de visita (`visitor_chair`,
   $90, patas fijas) y taburete (`stool`, $70); `data/rooms.json` las acepta donde pide silla. Sprites en `tools/sprites/art/furniture/chair_*`
-  (`_chairs.py`); cada una necesita su base en `_figure.CHAIRS` y en `export_game.py` (`FURNITURE`, `PARTS`, `SEATED_CHAIRS`) para
+  (`_chairs.py`); cada una necesita su base en `_toon_sheets.CHAIRS` y en `export_game.py` (`FURNITURE`, `PARTS`) para
   que el personaje sentado se componga con ella (`sit_<id>`, `type_<id>`).
 - Laptop y mesa de vidrio (hito 70, diseño 21.6; `data/furniture.json`): laptop (`laptop`, $1,800, `production_bonus` 0.2) con `desks`
   = los escritorios donde cabe (`["executive_desk"]`; vacío = cualquiera): `FurnitureCatalog.get_desks`/`fits_desk`, que revisa
@@ -599,7 +599,7 @@ lo general (motor, convenciones, reglas de arquitectura) en `CLAUDE.md`.
 ## Arte con sprites (fase 8)
 
 - Sprites conectados (fase 8, `SpriteLibrary`, funciones estáticas; `data/sprites.json` lo escribe `tools/sprites/export_game.py`
-  a partir de `tools/sprites/art/` (todo dibujado con Moana: muebles, objetos de pared, paredes, pisos, terreno, árboles y personajes),
+  a partir de `tools/sprites/art/` (dibujado con Moana: muebles, objetos de pared, paredes, pisos, terreno y árboles; los personajes, con `art/characters/_toon_sheets.py`),
   junto con `assets/tiles/ground.png` y `assets/sprites/`; después `Godot --headless --import`):
   los sprites van a 2 px por px del mundo (`GroundPainter.DETAIL` 2) y `SpriteLibrary.draw(canvas, nombre, punto)` los dibuja a la mitad con
   su apoyo en el punto. Suelo: `OfficeGrid._build_sprite_tile_set` arma el TileSet con el atlas (una fila por estilo, 4 variantes;
@@ -616,13 +616,14 @@ lo general (motor, convenciones, reglas de arquitectura) en `CLAUDE.md`.
   `SpriteLibrary.get_furniture_sprite(id, rotación, parte)`; `FurnitureView._draw_sprites` dibuja sombra y mueble con el apoyo en el centro de
   la casilla de anclaje (los chicos, su versión `_q` en el centro del cuarto), la computadora y el segundo monitor sobre el centro del escritorio
   (con monitor la computadora se corre `COMPUTER_SHIFT`) y las sillas en dos piezas (`_seat` y `_back`, la de atrás lleva la sombra).
-  Personajes: 72 aspectos (8 conjuntos × 3 formas × 3 paletas) sobre 24 hojas en `assets/sprites/characters/`, una por conjunto y forma con
-  la paleta base (fila = dirección, columna = cuadro de `poses`: stand, sit, idle ×4, walk ×8, type ×4). Las paletas `_v1`/`_v2` apuntan a
-  la hoja base y las pone el shader `scripts/office/character_palette.gdshader`: cambia cada color exacto de la tabla
-  `characters.palettes` (aspecto → `from`/`to` en hex, rampa por rampa, hasta `PALETTE_MAX` = 48; `export_game.py` exige que todo píxel de
-  la persona sea de una rampa y que no haya blanco puro). `SpriteLibrary.draw_character` le pone al lienzo el material del aspecto
-  (`get_character_material`, uno por aspecto; null con la paleta base) y guarda las texturas por archivo. Las
-  formas `_f1`/`_f2` de cada conjunto (`_figure.FORMS`) cambian peinado, barba o bigote, lentes y complexión (`ROBUST`, `SLIM`) y usan las
+  Personajes: 72 aspectos (8 conjuntos × 3 formas × 3 paletas) sobre 24 hojas en `assets/sprites/characters/`, una por conjunto y forma
+  (fila = dirección, columna = cuadro de `poses`: stand, sit, idle ×4, walk ×8, type ×4; cada `wrap` cuadros la hoja sigue en otras 4 filas).
+  Van a 4 px por px del mundo (`characters.scale`, el doble que los muebles) y son de un canal: cada pixel es un índice en los colores del
+  aspecto (`characters.palettes`, seguidos de `shared_colors`, los de las sillas), así las tres paletas usan la misma hoja y ocupa un byte por
+  pixel. Los colores los pone el shader `scripts/office/character_palette.gdshader`, que además promedia los pixeles al alejar la cámara y
+  deja pasar tal cual la sombra y los globos (texturas de menos de `sheet_width`). `SpriteLibrary.draw_character` le pone al lienzo el material
+  del aspecto (`get_character_material`, uno por aspecto) y guarda las texturas por archivo; `get_portrait` da la foto de carné (`portraits`). Las
+  formas `_f1`/`_f2` de cada conjunto (`_toon._FORMS`) cambian peinado, barba o bigote, lentes y complexión (`ROBUST`, `SLIM`) y usan las
   paletas del conjunto. El personal de limpieza
   tiene además una hoja `<aspecto>_tools.png` con `mop` ×4 y `mopwalk` ×8 (`characters.tool_poses`/`tool_looks`; `SpriteLibrary.has_tool_look`;
   `draw_character` la usa sola) y el cubo `mop_bucket` (`characters.bucket`). `OfficeCharacter.look`
@@ -631,10 +632,9 @@ lo general (motor, convenciones, reglas de arquitectura) en `CLAUDE.md`.
   en `Visitor`); `_animate` elige pose, dirección (0–3 como las rotaciones) y cuadro: camina según lo recorrido (`WALK_CYCLES_PER_CELL`),
   sentado en un asiento mira al escritorio con computadora que lo tiene delante y teclea (`_refresh_seat`, también con `office_changed`;
   `can_type` false en visitas), si no `sit`, y de pie `idle`; sentado en una silla se dibuja junto con ella en un solo cuadro (poses
-  `sit_<silla>` y `type_<silla>` de la hoja, `_drawn_pose`): el generador compara la profundidad de silla y persona y guarda qué parte de la
-  silla tapa a cada cuadro (`<cuadro>_<silla>` en `tools/sprites/art/characters/`, `build.chair_overlays`), y `export_game.py` compone silla + persona +
-  esa parte; mientras tanto la silla no se dibuja aparte (`OfficeCharacter.draws_chair_at`, grupo `FurnitureView.CHAIR_GROUP`), solo su sombra.
-  Ningún tono de una silla puede ser de la ropa, la piel o el pelo (`check_chair_colors`); solo redibuja al cambiar de cuadro (`get_sprite_state`). Sin hoja, el muñeco provisional.
+  `sit_<silla>` y `type_<silla>` de la hoja, `_drawn_pose`): `_toon_sheets.py` compara pixel a pixel la profundidad de silla y persona y
+  deja delante la que está más cerca; mientras tanto la silla no se dibuja aparte (`OfficeCharacter.draws_chair_at`, grupo `FurnitureView.CHAIR_GROUP`), solo su sombra.
+  Solo redibuja al cambiar de cuadro (`get_sprite_state`). Sin hoja, el muñeco provisional.
   Sentado frente a un escritorio o mostrador (`OfficeState.get_desk_facing(casilla)`: `{direction, computer}`), la silla y quien se sienta se
   dibujan arrimados y mirándolo (`get_sprite_rotation`, `OfficeCharacter._tuck`; `grid_position` no cambia). `FurnitureView.get_seat_offset(casilla)`
   arrima hasta dejar el centro de la silla a `SEAT_REACH` (0.26 casillas) del canto del tablero, según `edges` de `data/sprites.json` (hueco

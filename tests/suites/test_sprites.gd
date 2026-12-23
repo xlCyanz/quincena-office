@@ -125,21 +125,35 @@ func _check_furniture() -> void:
 		and SpriteLibrary.get_seat_x("no_existe") < 0.0, "dónde queda el teclado de cada sprite")
 
 
-# Las paletas _v1 y _v2 son la hoja base con un shader que cambia colores exactos.
+# Las hojas traen índices de color; cada aspecto pone los suyos con un shader.
 func _check_palettes() -> void:
 	var characters: Dictionary = SpriteLibrary.get_data()["characters"]
 	_expect(characters["looks"]["office_f1_v2"] == characters["looks"]["office_f1"]
-		and characters["tool_looks"]["cleaning_v1"] == characters["tool_looks"]["cleaning"], "las paletas usan la hoja base")
-	_expect(SpriteLibrary.get_character_material("office") == null and SpriteLibrary.get_character_material("no_existe") == null,
-		"la paleta base va sin shader")
+		and characters["tool_looks"]["cleaning_v1"] == characters["tool_looks"]["cleaning"], "las paletas usan la misma hoja")
+	_expect(SpriteLibrary.get_character_material("no_existe") == null, "un aspecto desconocido no tiene paleta")
 	var material: ShaderMaterial = SpriteLibrary.get_character_material("woman_executive_f2_v2")
-	var palette: Dictionary = characters["palettes"]["woman_executive_f2_v2"]
-	_expect(material != null and material == SpriteLibrary.get_character_material("woman_executive_f2_v2")
-		and int(material.get_shader_parameter("color_count")) == palette["from"].size() and palette["from"].size() > 0
-		and palette["from"].size() <= 48, "la otra paleta trae su shader con la tabla de colores")
-	var from_colors: PackedVector3Array = material.get_shader_parameter("from_colors")
-	var first := Color(String(palette["from"][0]))
-	_expect(from_colors[0].is_equal_approx(Vector3(first.r, first.g, first.b)), "los colores de la tabla llegan al shader")
+	var colors: Array = characters["palettes"]["woman_executive_f2_v2"]
+	var shared: Array = characters["shared_colors"]
+	_expect(material != null and material == SpriteLibrary.get_character_material("woman_executive_f2_v2"), "cada aspecto tiene un solo material")
+	var table: Image = (material.get_shader_parameter("palette") as Texture2D).get_image()
+	_expect(table.get_width() == colors.size() + shared.size() and table.get_width() <= 256, "la tabla trae los colores del aspecto y los de las sillas")
+	_expect(table.get_pixel(3, 0).is_equal_approx(Color(String(colors[3]))) and table.get_pixel(colors.size(), 0).is_equal_approx(Color(String(shared[0]))),
+		"los colores llegan en su lugar")
+	_expect(characters["palettes"]["office"] != characters["palettes"]["office_v1"], "cada paleta tiene sus colores")
+	# Hojas de un canal, dentro del límite de textura, con sitio para todos los cuadros y sin índices fuera de la tabla.
+	var cell := Vector2i(int(characters["cell"][0]), int(characters["cell"][1]))
+	var frames: int = 0
+	for pose: String in characters["poses"]:
+		frames = maxi(frames, int(characters["poses"][pose]["column"]) + int(characters["poses"][pose]["frames"]))
+	var rows: int = 4 * ceili(float(frames) / float(characters["wrap"]))
+	for look: String in ["office", "woman_f2", "cleaning_f1"]:
+		var image: Image = SpriteLibrary.get_portrait(look)["texture"].get_image()
+		_expect(image.get_format() == Image.FORMAT_L8 and image.get_size() == Vector2i(int(characters["wrap"]), rows) * cell
+			and maxi(image.get_width(), image.get_height()) <= 8192, "hoja de %s: %s" % [look, image.get_size()])
+		var top: int = 0
+		for value: int in image.get_data():
+			top = maxi(top, value)
+		_expect(top > colors.size() and top < table.get_width(), "índices de %s dentro de la tabla: %d" % [look, top])
 
 
 # Manchas de suciedad y globos de estado con sprites.
@@ -172,7 +186,7 @@ func _check_overlays() -> void:
 	_expect(SpriteLibrary.get_status_icon_sprite("no_existe").is_empty(), "un icono desconocido no tiene globo")
 
 
-# Al dibujar, el lienzo toma la paleta del aspecto (y la suelta con la base).
+# Al dibujar, el lienzo toma la paleta del aspecto y la cambia con él.
 func _check_palette_drawing() -> void:
 	var canvas := Node2D.new()
 	var drawn: Array[String] = ["office_v1"]
@@ -184,7 +198,7 @@ func _check_palette_drawing() -> void:
 	canvas.queue_redraw()
 	await get_tree().process_frame
 	_expect(first_material != null and first_material == SpriteLibrary.get_character_material("office_v1")
-		and canvas.material == null, "al dibujar, el lienzo toma la paleta del aspecto")
+		and canvas.material == SpriteLibrary.get_character_material("office"), "al dibujar, el lienzo toma la paleta del aspecto")
 	canvas.queue_free()
 
 
@@ -209,7 +223,24 @@ func _check_characters() -> void:
 		_expect(SpriteLibrary.has_character_pose("sit_" + chair) and SpriteLibrary.get_character_frames("type_" + chair) == 4,
 			"hay cuadros de sentado y tecleando en %s" % chair)
 	_expect(not SpriteLibrary.has_character_pose("sit_waiting_sofa"), "en un asiento que no es silla, la pose suelta")
+	_check_sofa()
 	_expect(OfficeCharacter.is_woman_name("Ana García") and not OfficeCharacter.is_woman_name("Carlos García"), "el nombre dice si es mujer")
+
+
+# En el sofá de espera visto de frente la persona se adelanta (las piernas pasan el canto); de espaldas, no.
+func _check_sofa() -> void:
+	var before: Array[Dictionary] = OfficeState.furniture
+	for rotation: int in range(4):
+		OfficeState.furniture = [{"id": "waiting_sofa", "cell": Vector2i(2, 2), "rotation": rotation, "assigned_to": ""}]
+		var person := OfficeCharacter.new()
+		person.set_seat(Vector2i(2, 2))
+		person._refresh_seat()
+		var forward := Vector2.ZERO
+		if rotation == 1 or rotation == 2:
+			forward = Vector2(FurnitureCatalog.get_front(rotation)) * OfficeCharacter.SOFA_FORWARD
+		_expect(person._tuck.is_equal_approx(forward), "sofá r%d: adelantado %s (debe %s)" % [rotation, person._tuck, forward])
+		person.free()
+	OfficeState.furniture = before
 
 
 func _check_game() -> void:

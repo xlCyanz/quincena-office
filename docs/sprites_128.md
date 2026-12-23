@@ -91,7 +91,7 @@ rejilla isométrica periódica, anillo común, mezcla de cortes y comprobaciones
   `chair_basic` (roja, respaldo acolchado con panel) y `chair_ergonomic` (azul, apoyabrazos y respaldo alto de malla), sobre base de
   estrella con ruedas y columna de metal; asiento a 24 px (la cadera del personaje sentado). Cada rotación va entera, en capas
   `_seat_r<n>` y `_back_r<n>` (el juego dibuja el respaldo encima en r0 y r3, debajo en r1 y r2) y con `_r<n>_depth.png`, la
-  profundidad por pixel que usa `art/characters/build.py` para la parte de la silla que tapa a quien se sienta.
+  profundidad por pixel que usa `art/characters/_toon_sheets.py` para la parte de la silla que tapa a quien se sienta.
 - **Plantas** (con Moana en `tools/sprites/art/furniture/plant_small_q/` y `plant_large/`, mismo kit que las sillas; hojas de dos caras con
   nervio claro y las mitades algo caídas): `plant_small_q` (mata de hojas anchas en tres pisos sobre maceta de barro, ya a su tamaño de
   mueble chico) y `plant_large` (arbolito de hojas ovaladas en espiral, maceta blanca de franja roja sobre su plato), cada una con `_shadow`.
@@ -206,21 +206,21 @@ interiores) van **bajitas** para ver adentro.
 
 ## 9. Personajes
 
-- De pie miden unos **50 px del mundo = 100 px de sprite**: lienzo 128×128, pies en (64, 112).
-- 4 direcciones (como las rotaciones), animaciones: parado (1–2 cuadros), caminar (4–6), sentado (1), sentado
-  trabajando (2). Sentado, la cadera a 24 px de sprite sobre el piso.
-- Piezas intercambiables (pelo, piel, camisa, pantalón) en capas aparte ayudan a tener muchos empleados distintos.
-- Hechos con Moana (`tools/sprites/art/characters/`: modelo en `_figure.py`, cuadros y documentos en `build.py`, una
-  carpeta por conjunto y `shadow/`): cabeza grande, cuerpo robusto, dos ojos oscuros, cejas y boca; un peinado por conjunto (`Style.hair`); de pie y sentado en 4
-  direcciones con 8 conjuntos: `character_` (casual), `character_office_`, `character_executive_`, `character_woman_`,
-  `character_woman_office_`, `character_woman_executive_`, `character_cleaning_` y `character_woman_cleaning_` (overol verde de
-  limpieza; solo ellos tienen además `_mop_r<n>_1`…`_4`, trapeando con el suape, y `_mopwalk_r<n>_1`…`_8`, caminando con él: capas
-  `stick` y `mop`; el cubo es `mop_bucket`, con Moana en `tools/sprites/art/furniture/mop_bucket/`); cada uno con `_v1` (piel oscura) y `_v2` (piel clara) en `r1`,
-  que solo cambian la paleta. Costuras, bolsillos y pliegues trazados sobre el modelo (`clothes_details`, ver STYLE.md).
-  Animaciones por conjunto y dirección: `_walk_r<n>_1`…`_8` (pie que rueda: talón arriba al despegar, punta arriba al
-  pisar; brazo adelante con el codo doblado), `_idle_r<n>_1`…`_4` y
-  `_type_r<n>_1`…`_4` (sentado tecleando). Por cada cuadro sentado y cada silla, `<cuadro>_<silla>.png` (en la carpeta del conjunto) es la parte de la
-  silla que queda delante de la persona (comparando su profundidad con la de `<silla>_r<n>_depth.png`): con ella se arma el cuadro «sentado en su silla» (silla entera + persona + esa parte). El juego las usa en hojas (`tools/sprites/export_game.py`), con las tres paletas.
+- Estilo caricatura, distinto del resto del arte: cabeza grande y redonda, cuerpo simple, dos ojos ovalados con brillo, cejas, boca
+  corta, contorno grueso color ciruela (2 px) y sombra plana (la ropa suma un tono de luz y uno de costura). Se dibujan al **doble de resolución** que los muebles:
+  cuadros de 256×288 con los pies en (128, 256), 4 px por px del mundo.
+- De pie miden unos 54 px del mundo y sentados unos 48: `STAND_UP` alarga las piernas de pie y `SIT_DOWN` baja el torso al sentarse, para
+  que sentado nunca se vea más grande. 4 direcciones (como las rotaciones). Sentado, la cadera a 24 px (de 128) sobre el piso y las
+  manos a la altura del teclado.
+- Sentado, las rodillas (`SEAT_KNEE`) pasan el canto del asiento, que en todas las sillas está a 8 unidades del centro, y la cadera y las
+  piernas apuntan al frente de la silla (`SEAT_TWIST`): si no, las canillas atraviesan el cojín. Una silla nueva respeta ese canto. En
+  el sofá de espera, más hondo, el juego adelanta a la persona (`OfficeCharacter.SOFA_FORWARD`).
+- El modelo está en `tools/sprites/art/characters/_toon.py` (campos de distancia en unidades del cuerpo): `LOOKS` son los colores de
+  las 3 paletas de cada conjunto, `_OUTFITS` la ropa, `_FORMS` las formas `_f1` y `_f2` y `pose()` los cuadros.
+- `python3 tools/sprites/art/characters/_toon_sheets.py [--only TEXTO] [--kind POSE]` dibuja las hojas en `assets/sprites/characters/` (unos 5 minutos
+  todas) y actualiza `characters` en `data/sprites.json`. Son PNG de un canal con índices de color (`_toon.SLOTS` y los colores de las
+  sillas); los colores los pone el juego. Un color nuevo de la ropa necesita su lugar en `SLOTS`, no va suelto en el dibujo.
+- Cada silla se une a quien se sienta comparando profundidades con `<silla>_r<n>_depth.png`.
 
 ## 10. Árboles y otros
 
