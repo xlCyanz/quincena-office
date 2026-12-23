@@ -211,6 +211,16 @@ lo general (motor, convenciones, reglas de arquitectura) en `CLAUDE.md`.
   al primero que entra. `Staff.arrival_spread_enabled` (no se guarda) es solo para pruebas: `test_all` lo apaga antes de `arrivals`.
   El CEO abre la oficina: llega siempre `ceo.open_minutes` (30) antes de su hora (`Staff.get_ceo_early_minutes`, `main._ceo_opens`) y va a su
   silla; `ceo_at_work` y su producción siguen empezando a las 8. Va primero en `get_characters`, así nadie entra antes que él.
+- Transición de nuevo día (`NewDayScreen`, `scripts/ui/new_day_screen.gd`): con el CEO en su casa, cuando se va el último
+  (`main._hours_to_new_day`), `main._update_new_day` tapa la oficina: fundido, `NEW_DAY_RUN_SECONDS` (11 s) y
+  fundido (`NEW_DAY_FADE_SECONDS`), en segundos reales sin importar la velocidad. El reloj queda parado y las horas pasan con
+  `fast_forward_hours` repartidas en la animación, así producción, nómina, avisos y autoguardado ocurren igual; el viernes sigue hasta el lunes.
+  Llega hasta la entrada del CEO o, si alguien trabaja antes (sábado), hasta la suya; si alguien vuelve el mismo día (almuerzo, turno de noche)
+  no hay transición y el tiempo salta como siempre.
+  Al terminar, el reloj queda un minuto antes de la entrada del CEO y cada personaje, donde iba (`OfficeCharacter.settle`). Muestra la fecha, la hora,
+  `Economy.get_day_totals` del día que termina y los avisos. «Saltar» o Esc la llevan al final. No empieza en pausa, con un menú abierto ni con un evento
+  sin responder; un evento, el préstamo de emergencia o la salida a bolsa la cortan (`_is_new_day_blocked`) y sigue después con lo que falta.
+  `NewDayScreen.enabled` (no se guarda) es solo para pruebas: en false, la oficina vacía salta de golpe como antes. Prueba `test_new_day`.
 
 ## Personal
 

@@ -80,6 +80,16 @@ static func get_maintenance(area: int) -> int:
 	return area * GameConstants.MAINTENANCE_PER_M2
 
 
+## Lo que entró y salió ese día, según el historial: {income, expense}.
+func get_day_totals(day: int, month: int) -> Dictionary[String, int]:
+	var totals: Dictionary[String, int] = {"income": 0, "expense": 0}
+	for movement: Dictionary in movements:
+		if int(movement["day"]) == day and int(movement["month"]) == month:
+			var amount: int = int(movement["amount"])
+			totals["income" if amount > 0 else "expense"] += absi(amount)
+	return totals
+
+
 ## Mantenimiento de este local con el descuento del contador.
 func get_monthly_maintenance() -> int:
 	var base: int = get_maintenance(OfficeState.lot.get_area())

@@ -260,6 +260,21 @@ func update_routine(expected: bool) -> void:
 		_walk_to(_entrance, Activity.WALKING_OUT, [_outside])
 
 
+## Lo deja ya donde iba, sin caminar (tras la transición de un día al otro): en su lugar si entraba o estaba, o fuera.
+func settle() -> void:
+	var inside: bool = activity == Activity.WALKING_TO_DESK or activity == Activity.SEATED or activity == Activity.STEPPING_OUT
+	_path.clear()
+	_door_queue.erase(self)
+	_release_cells()
+	_blocked_time = 0.0
+	hurry = false
+	grid_position = Vector2(_seat_cell if inside else _entrance)
+	visible = inside
+	if inside:
+		_claim(_seat_cell, true)
+	_set_activity(Activity.SEATED if inside else Activity.AWAY)
+
+
 ## Sentado, sale a buscar un baño y vuelve a su silla. False si no estaba sentado.
 func step_out() -> bool:
 	if activity != Activity.SEATED:

@@ -183,6 +183,9 @@ func _open_settings_from_pause(tab: String) -> void:
 func handle_escape() -> String:
 	if _game_over_screen.is_open() or _emergency_dialog.is_open() or _ipo_screen.is_open():
 		return "none"
+	if _new_day.is_running():
+		_new_day.skip()
+		return "new_day"
 	if _help_dialog.is_open():
 		_help_dialog.close()
 		return "help"
@@ -232,7 +235,7 @@ func _set_menu_pause(active: bool) -> void:
 
 func _is_menu_open() -> bool:
 	return (_build_panel.is_build_mode() or _settings_panel.is_open() or _game_over_screen.is_open()
-		or _emergency_dialog.is_open() or _ipo_screen.is_open() or _pause_menu.is_open())
+		or _emergency_dialog.is_open() or _ipo_screen.is_open() or _pause_menu.is_open() or _new_day.is_running())
 
 
 func _on_save_requested(slot: String) -> void:
@@ -367,7 +370,7 @@ func menu_bar_button(button_name: String) -> Button:
 # Teclado y borde de pantalla no mueven la cámara con un menú encima (construcción sí).
 func _is_camera_locked() -> bool:
 	return (_settings_panel.is_open() or _game_over_screen.is_open() or _emergency_dialog.is_open()
-		or _ipo_screen.is_open() or _pause_menu.is_open())
+		or _ipo_screen.is_open() or _pause_menu.is_open() or _new_day.is_running())
 
 
 func _on_speed_pressed(index: int) -> void:

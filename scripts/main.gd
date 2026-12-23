@@ -11,6 +11,10 @@ func _ready() -> void:
 	# Abierta sin pasar por el menú (Cmd+R en el editor): partida nueva.
 	if not OfficeState.has_game():
 		SaveManager.new_game()
+	_new_day = NewDayScreen.new()
+	_new_day.name = "NewDayScreen"
+	add_child(_new_day)
+	_new_day.skip_requested.connect(_new_day.skip)
 	_rebuild_office()
 	EventBus.music_requested.emit("office")
 	_camera.set_map_area(_office_grid.get_site_world_area())
@@ -188,7 +192,8 @@ func _restore_scene_state(state: Dictionary) -> void:
 
 # Cada minuto de juego revisa quién entra; cada wander_minutes mueve a los que dan vueltas y cada
 # mop_minutes a la limpieza.
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_update_new_day(delta)
 	if _arrivals.is_empty() and _departures.is_empty() and _early.is_empty() and not _cleaners_on_duty \
 			and _cleaning_starts.is_empty() \
 			and Staff.appointments.is_empty() and appointment_visitors.is_empty():
@@ -215,6 +220,93 @@ func _process(_delta: float) -> void:
 	var mop: bool = _cleaners_on_duty and now % maxi(1, int(StaffCatalog.get_cleaning("mop_minutes"))) == 0
 	if due or wander or mop:
 		_update_routines()
+
+
+# Se fue el último y nada pide respuesta: toca la transición de nuevo día.
+func _wants_new_day() -> bool:
+	return not GameClock.is_paused and not _is_new_day_blocked() and not _is_menu_open() and _hours_to_new_day() > 1
+
+
+# Algo que el jugador tiene que ver o responder: la transición se corta y sigue después.
+func _is_new_day_blocked() -> bool:
+	return Bank.game_over or not Events.card.is_empty() or _emergency_dialog.is_open() or _ipo_screen.is_open()
+
+
+# Empieza la transición o la avanza. El reloj queda parado y las horas pasan aquí, repartidas en la animación:
+# producción, nómina y eventos ocurren igual que siempre.
+func _update_new_day(delta: float) -> void:
+	if not _new_day.is_running():
+		if GameClock.is_processing() and _wants_new_day():
+			_start_new_day()
+		return
+	var was: NewDayScreen.Phase = _new_day.phase
+	_new_day.advance(minf(delta, 0.1))
+	if was == NewDayScreen.Phase.FADE_OUT:
+		if not _new_day.is_running() and not Bank.game_over:
+			GameClock.start()
+		return
+	if _new_day.phase != NewDayScreen.Phase.RUN:
+		return
+	var progress: float = _new_day.get_progress()
+	var pending: int = _new_day_start + floori(progress * _new_day_hours) - Staff.get_absolute_hour()
+	if pending > 0:
+		# Con el reloj andando: solo así se sortean los eventos de cada hora.
+		GameClock.start()
+		GameClock.fast_forward_hours(pending)
+		GameClock.stop()
+	if _is_new_day_blocked():
+		_finish_new_day()
+		return
+	_show_new_day(progress)
+	if progress >= 1.0:
+		_finish_new_day()
+
+
+func _start_new_day() -> void:
+	GameClock.stop()
+	_close_side_panels(null)
+	_employee_card.close()
+	_station_picker.cancel()
+	_new_day_start = Staff.get_absolute_hour()
+	_new_day_minute = GameClock.get_minute()
+	_new_day_first_day = GameClock.get_day_count()
+	_new_day_hours = _hours_to_new_day() - 1
+	# Tras un evento, lo que queda dura en proporción a una noche completa.
+	var share: float = minf(1.0, _new_day_hours / float(GameConstants.NEW_DAY_FULL_HOURS))
+	_new_day.begin(maxf(GameConstants.NEW_DAY_RUN_SECONDS * share, GameConstants.NEW_DAY_MIN_RUN_SECONDS)
+		if _new_day_cut else GameConstants.NEW_DAY_RUN_SECONDS)
+	_new_day_cut = false
+	_show_new_day(0.0)
+
+
+# Pone la hora que se ve: corrida entre la de salida y la llegada, sin saltos de a una hora.
+func _show_new_day(progress: float) -> void:
+	if GameClock.get_day_count() == _new_day_first_day:
+		_new_day_totals = Economy.get_day_totals(GameClock.get_day(), GameClock.get_month())
+	var arrival: int = (_new_day_start + _new_day_hours + 1) * 60 - StaffCatalog.get_ceo_open_minutes()
+	var first: int = _new_day_start * 60 + _new_day_minute
+	_new_day.show_minute(roundi(lerpf(first, arrival, progress)), arrival, _new_day_totals,
+		_new_day_first_day % GameConstants.DAYS_PER_WEEK)
+
+
+# Todos quedan donde iban y la oficina se destapa. Al completarse, un minuto antes de que entre el CEO
+# (o el primero, si alguien trabaja antes que él).
+func _finish_new_day() -> void:
+	_new_day_cut = _is_new_day_blocked()
+	if not _new_day_cut:
+		_update_routines()
+		var first: int = 60 - Staff.get_ceo_early_minutes()
+		if first == 60 and not _arrivals.is_empty():
+			first = int(_arrivals.values().min()) - Staff.get_absolute_hour() * 60
+		GameClock.skip_to_minute(first - 1)
+	_update_routines()
+	for character: OfficeCharacter in get_characters():
+		character.settle()
+	for visitor: Visitor in _leaving_visitors:
+		visitor.settle()
+	_remove_departed()
+	_remove_left_visitors()
+	_new_day.finish()
 
 
 func _on_office_changed() -> void:

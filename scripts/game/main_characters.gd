@@ -65,6 +65,17 @@ var _ipo_screen: IpoScreen
 # Dónde se apretó el botón izquierdo (clic o arrastre).
 var _press_position := Vector2.INF
 var _ceo_button: Button
+# Transición de un día al otro; se arma en código.
+var _new_day: NewDayScreen
+# Hora absoluta en que empezó y horas que pasa hasta la anterior a la llegada del CEO.
+var _new_day_start: int = 0
+var _new_day_hours: int = 0
+# Minuto y día en que empezó, y lo que entró y salió ese día.
+var _new_day_minute: int = 0
+var _new_day_first_day: int = 0
+var _new_day_totals: Dictionary[String, int] = {}
+# Un evento la cortó: falta el resto de la noche.
+var _new_day_cut: bool = false
 
 @onready var _office_grid: OfficeGrid = $OfficeGrid
 @onready var _camera: OfficeCamera = $OfficeCamera
@@ -601,10 +612,27 @@ func is_office_empty() -> bool:
 	return true
 
 
+# Horas hasta donde llega la transición de nuevo día, o 0 si no toca: la vuelta del CEO o, si alguien trabaja antes
+# (turno de fin de semana), su llegada. Con alguien por volver el mismo día (almuerzo, turno de noche) no toca.
+func _hours_to_new_day() -> int:
+	if not NewDayScreen.enabled or Staff.ceo_at_work or not is_office_empty():
+		return 0
+	var until_ceo: int = Staff.hours_until_ceo_arrives()
+	var until_anyone: int = Staff.hours_until_anyone_expected()
+	# Quien llega en la hora en que entra el CEO (la limpieza) no corta la noche.
+	if until_anyone <= 0 or until_anyone >= until_ceo - 1:
+		return until_ceo
+	var crosses_midnight: bool = GameClock.get_hour() + until_anyone >= GameConstants.HOURS_PER_DAY
+	return until_anyone if crosses_midnight or _new_day_cut else 0
+
+
 # Al irse el último, el tiempo salta hasta que llegue alguien.
 func _on_character_left_office() -> void:
 	_remove_departed()
 	if not is_office_empty() or Bank.game_over:
+		return
+	# Hasta el otro día, las horas las pasa la transición (main._update_new_day).
+	if _hours_to_new_day() > 1:
 		return
 	var hours: int = Staff.hours_until_anyone_expected()
 	print("La oficina está vacía.")

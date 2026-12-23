@@ -47,6 +47,14 @@ const DOOR_OPEN_REACH: float = 0.9
 ## Velocidades del reloj, sin la pausa.
 const CLOCK_SPEEDS: Array[float] = [1.0, 2.0, 4.0, 8.0, 16.0]
 
+## Transición de un día al otro (NewDayScreen), en segundos reales: el paso de las horas y cada fundido.
+const NEW_DAY_RUN_SECONDS: float = 11.0
+const NEW_DAY_FADE_SECONDS: float = 1.0
+## Mínimo del paso de las horas al seguir tras un evento que lo cortó.
+const NEW_DAY_MIN_RUN_SECONDS: float = 4.0
+## Horas de una noche completa, para que ese resto dure en proporción.
+const NEW_DAY_FULL_HOURS: int = 14
+
 ## Días del mes en que se paga la nómina.
 const PAYROLL_DAYS: Array[int] = [15, 30]
 

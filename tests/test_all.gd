@@ -11,7 +11,7 @@ const SUITES: Array[String] = [
 	"save", "vacancies", "hiring", "workday", "payroll", "contracts", "teams", "production", "bugs",
 	"delivery", "morale", "bank", "credit", "loans", "default", "emergency", "land", "company_value",
 	"stages", "objectives", "phase3", "promotions", "leaders", "managers", "departments", "overtime",
-	"agenda", "reception", "administration", "competition", "phase4", "servers", "products", "launch", "events", "event_list", "ambiance", "furniture_quality", "meetings", "ipo", "phase5", "traits", "conduct", "bathrooms", "lunch", "breaks", "office_extras", "candidates", "status_icons", "investor", "phase6", "settings", "main_menu", "pause_menu", "tutorial", "help", "ui_scale", "export", "phase7", "camera_view", "glass_door", "walking", "arrivals", "office_chairs", "interview_view", "appointments", "cleaning_view", "build_sections", "quarters", "ground", "sprites", "starting_company", "dev_tools", "cleaning_shift", "laptop_glass_table", "seating", "glass_door_double", "audio", "inventory", "station_change", "build_blocks", "glass_door_single", "room_merge",
+	"agenda", "reception", "administration", "competition", "phase4", "servers", "products", "launch", "events", "event_list", "ambiance", "furniture_quality", "meetings", "ipo", "phase5", "traits", "conduct", "bathrooms", "lunch", "breaks", "office_extras", "candidates", "status_icons", "investor", "phase6", "settings", "main_menu", "pause_menu", "tutorial", "help", "ui_scale", "export", "phase7", "camera_view", "glass_door", "walking", "arrivals", "office_chairs", "interview_view", "appointments", "cleaning_view", "build_sections", "quarters", "ground", "sprites", "starting_company", "dev_tools", "cleaning_shift", "laptop_glass_table", "seating", "glass_door_double", "audio", "inventory", "station_change", "build_blocks", "glass_door_single", "room_merge", "new_day",
 ]
 ## Desde aquí cuentan los baños; las anteriores corren con Staff.bathrooms_enabled en false.
 const FIRST_BATHROOM_SUITE: String = "bathrooms"
@@ -36,6 +36,8 @@ const LEGACY_STARTING_OFFICE_PATH: String = "res://tests/fixtures/starting_offic
 const LEGACY_STARTING_COMPANY_PATH: String = "res://tests/fixtures/starting_company_legacy.json"
 ## Desde aquí los personajes tienen sus tres formas; antes OfficeCharacter.forms_enabled en false.
 const FIRST_FORMS_SUITE: String = "sprites"
+## Desde aquí el día cambia con la transición; antes NewDayScreen.enabled en false.
+const FIRST_NEW_DAY_SUITE: String = "new_day"
 ## Tope por parte; las más largas son las simulaciones de fase.
 const MAX_SUITE_SECONDS: float = 60.0
 ## Autoloads cuyas conexiones de señales se quitan al terminar cada parte.
@@ -103,6 +105,7 @@ func _run_suite(suite: String) -> Vector2i:
 		else LEGACY_STARTING_OFFICE_PATH
 	StartingCompany.data_path = StartingCompany.DATA_PATH if OfficeState.build_blocks_enabled else LEGACY_STARTING_COMPANY_PATH
 	OfficeCharacter.forms_enabled = SUITES.find(suite) >= SUITES.find(FIRST_FORMS_SUITE)
+	NewDayScreen.enabled = SUITES.find(suite) >= SUITES.find(FIRST_NEW_DAY_SUITE)
 	var script: GDScript = load("%stest_%s.gd" % [SUITES_DIR, suite])
 	var node := Node.new()
 	node.name = suite

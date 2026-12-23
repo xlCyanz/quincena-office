@@ -90,6 +90,17 @@ func hours_until_anyone_expected() -> int:
 	return -1
 
 
+## Horas hasta la próxima en que el CEO llega solo a la oficina.
+func hours_until_ceo_arrives() -> int:
+	var arrival_hour: int = StaffCatalog.get_ceo_arrival_hour()
+	var arrival_days: Array[int] = StaffCatalog.get_ceo_arrival_days()
+	for offset: int in range(1, GameConstants.DAYS_PER_WEEK * GameConstants.HOURS_PER_DAY + 1):
+		var at: int = _absolute_hour() + offset
+		if posmod(at, GameConstants.HOURS_PER_DAY) == arrival_hour and arrival_days.has(get_weekday_at(at)):
+			return offset
+	return -1
+
+
 # Anota quién estuvo hoy (máquina expendedora).
 func _note_presence() -> void:
 	if OfficeState.get_break_room_effect("vending_income") <= 0.0:
